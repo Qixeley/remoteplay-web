@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RemotePlay — control your Android from any browser</title>
+<meta name="theme-color" content="#0b0c10">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235e6ad2'/%3E%3Cpath d='M12 9l11 7-11 7z' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<div class="bg"></div>
+<main id="home" class="screen active">
+  <header class="top">
+    <div class="brand"><span class="logo">▶</span> RemotePlay</div>
+    <div class="top-r"><span id="sigBadge" class="pill" title="Signaling transport"></span><button id="btnSettings" class="ghost">Settings</button></div>
+  </header>
+  <section class="hero">
+    <h1>Your phone, <span class="grad">in any browser.</span></h1>
+    <p class="sub">Low-latency screen mirroring with touch, keyboard and gamepad control. Open the Android app, then enter the 6-digit code.</p>
+    <div class="card pair">
+      <label class="lbl">Pairing code</label>
+      <div id="codeBoxes" class="codeboxes"><input inputmode="numeric" maxlength="1" autocomplete="off"><input inputmode="numeric" maxlength="1"><input inputmode="numeric" maxlength="1"><span class="dash"></span><input inputmode="numeric" maxlength="1"><input inputmode="numeric" maxlength="1"><input inputmode="numeric" maxlength="1"></div>
+      <div class="row">
+        <select id="profileSel" title="Profile"><option value="desktop">Desktop</option><option value="gaming">Gaming</option><option value="productivity">Productivity</option></select>
+        <button id="btnConnect" class="primary">Connect</button>
+      </div>
+      <p id="pairMsg" class="msg"></p>
+    </div>
+    <div class="grid2">
+      <div class="card"><h3>Scan to pair from your phone</h3><p class="muted small">The QR encodes this site and a fresh code. In the app, choose <b>Scan QR</b>.</p>
+        <div class="qrwrap"><div id="qr"></div><div><div class="muted small">Your session code</div><div id="qrCode" class="bigcode">------</div><button id="btnNewCode" class="ghost small">New code</button></div></div>
+        <button id="btnHostCode" class="secondary">Wait for phone with this code</button></div>
+      <div class="card"><h3>Saved devices</h3><div id="devices" class="devices"></div></div>
+    </div>
+    <div class="card lan"><h3>Direct LAN <span class="pill">RemotePhone-style apps</span></h3>
+      <p class="muted small">Connect straight to a phone running a WebSocket server (default port 8765, wss:// with self-signed cert; H.264 + JSON). No pairing code, no signaling. Works when this site is https because it uses <b>wss</b>, but you must trust the phone's certificate once.</p>
+      <div class="row lanrow"><input id="lanHost" placeholder="Phone IP, e.g. 192.168.1.42"><input id="lanPort" value="8765" class="portin"></div>
+      <input id="lanFp" class="fp" placeholder="Certificate SHA-256 fingerprint (optional, recommended)" spellcheck="false">
+      <div class="row lanrow"><button id="btnTrust" class="secondary" style="margin-top:10px">1 · Open phone to trust certificate</button><button id="btnLan" class="primary" style="margin-top:10px">2 · Connect</button></div>
+      <p class="muted small">Step 1 opens <code>https://&lt;phone-ip&gt;:8765</code> in a new tab. Accept the browser warning (Advanced → Proceed), close that tab, then press Connect. Plain <code>ws://</code> is blocked by browsers on https pages (mixed content), so only wss phones work from the hosted site. Run this app from <code>http://localhost</code> to reach ws:// phones. Multi-touch / WASD layout needs the WebRTC path; Direct LAN is single-touch.</p>
+    </div>
+    <p class="muted small foot">Network: phone and browser need internet access to STUN/signaling. Same Wi-Fi gives lowest latency; across the internet add a TURN server in Settings (expect higher latency).</p>
+  </section>
+</main>
+
+<main id="session" class="screen">
+  <div id="stage" class="stage">
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="dcanvas" hidden></canvas>
+    <div id="vlayer" class="vlayer" hidden></div>
+    <div id="connecting" class="connecting"><div class="spinner"></div><div id="connText">Waiting for phone…</div></div>
+    
+    <div id="vpad" class="vpad" hidden>
+      <div class="stick" id="stickL"><i></i></div><div class="stick" id="stickR"><i></i></div>
+      <div class="dpad"><b data-b="12">▲</b><b data-b="14">◀</b><b data-b="15">▶</b><b data-b="13">▼</b></div>
+      <div class="abxy"><b data-b="3">Y</b><b data-b="2">X</b><b data-b="1">B</b><b data-b="0">A</b></div>
+      <div class="shoulders"><b data-b="4">LB</b><b data-b="6">LT</b><b data-b="5">RB</b><b data-b="7">RT</b></div>
+      <div class="mid"><b data-b="8">⧉</b><b data-b="9">☰</b></div>
+    </div>
+    <div id="overlay" class="overlay" hidden><div>FPS <b id="oFps">–</b></div><div>Latency <b id="oLat">–</b></div><div>Bitrate <b id="oBr">–</b></div><div>Temp <b id="oTemp">–</b></div><div>Codec <b id="oCodec">–</b></div><div>Battery <b id="oBat">–</b></div><div id="oHeat" class="heat" hidden>🔥 Phone is hot</div></div>
+    <div id="toast" class="toast"></div>
+    <div id="bar" class="bar">
+      <div class="bar-in">
+        <span id="devName" class="devname">Phone</span>
+        <button id="bAudio" title="Audio">🔇</button>
+        <button id="bPad" title="Virtual gamepad">🎮</button>
+        <button id="bOverlay" title="Performance overlay">📊</button>
+        <select id="bProfile"><option value="desktop">Desktop</option><option value="gaming">Gaming</option><option value="productivity">Productivity</option></select>
+        <select id="bPreset"><option value="quality">Quality</option><option value="balanced" selected>Balanced</option><option value="performance">Performance</option><option value="gaming">Gaming</option></select>
+        <select id="bFps"><option>30</option><option selected>60</option><option>90</option><option>120</option></select>
+        <select id="bRes"><option value="720">720p</option><option value="1080" selected>1080p</option><option value="1440">1440p</option></select>
+        <button id="bShot" title="Screenshot">📷</button>
+        <button id="bRec" title="Record">⏺</button>
+        <button id="bClip" title="Send clipboard to phone">📋</button>
+        <button id="bFile" title="Send file">📎</button>
+        <button id="bEdit" title="Edit gaming layout">✏️</button>
+        <button id="bLock" title="Pointer-lock camera (` key)">🖱</button>
+        <button id="bFull" title="Fullscreen">⛶</button>
+        <button id="bEnd" class="danger" title="Disconnect">Disconnect</button>
+      </div>
+    </div>
+    <div id="drop" class="drop" hidden>Drop file to send to phone</div>
+    <input type="file" id="fileIn" hidden>
+  </div>
+</main>
+
+<dialog id="dlg"><form method="dialog">
+  <h3>Settings</h3>
+  <label>Signaling transport
+    <select id="sSig"><option value="ntfy">Public relay via ntfy.sh (default, no server needed)</option><option value="own">Own signaling server (WebSocket)</option></select></label>
+  <label>Own signaling URL <input id="sWs" placeholder="wss://your-server.example"></label>
+  <label>STUN <input id="sStun" placeholder="stun:stun.l.google.com:19302"></label>
+  <label>Preferred video codec <select id="sCodec"><option value="h264">H.264 (default, most compatible)</option><option value="auto">Best available (AV1 &gt; H.265 &gt; H.264)</option></select></label>
+  <label>TURN URL (optional) <input id="sTurn" placeholder="turn:turn.example.com:3478"></label>
+  <label>TURN username <input id="sTu"></label>
+  <label>TURN credential <input id="sTc" type="password" autocomplete="off"></label>
+  <div class="row"><button value="cancel" class="ghost">Cancel</button><button id="sSave" value="ok" class="primary">Save</button></div>
+</form></dialog>
+<script src="vendor/qrcode.js"></script>
+<script src="app.js"></script>
+</body></html>
