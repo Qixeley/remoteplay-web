@@ -9,10 +9,10 @@ Two transports are implemented in the web app. Pick with the Settings dialog or 
 ### 1a. DEFAULT (hosted site): public relay via ntfy.sh — no server to run
 
 * Topic: `rplay-<code>` on `https://ntfy.sh` (e.g. `rplay-123456`).
-* **Subscribe**: WebSocket `wss://ntfy.sh/<topic>/ws`. ntfy frames are JSON; use frames with `"event":"message"`, the payload is the string in `"message"` (itself JSON, below). Ignore `open`/`keepalive` frames.
-* **Publish**: HTTP `POST https://ntfy.sh/<topic>` with body = the JSON string (Content-Type text/plain is fine).
+* **Subscribe** (web app, in this order): WebSocket `wss://ntfy.sh/<topic>/ws?since=<unix time at connect>`; if the socket is not open within ~4 s (or it errors/closes), EventSource `https://ntfy.sh/<topic>/sse?since=…`; if that also fails, HTTP poll `GET https://ntfy.sh/<topic>/json?poll=1&since=…` every 1 s. `since` starts as the connect time so old topic messages are not replayed, then becomes the last ntfy message id. Deduplicate by ntfy message id. Frames are JSON; use frames with `"event":"message"`, the payload is the string in `"message"` (itself JSON, below). Ignore `open`/`keepalive` frames.
+* **Publish**: HTTP `POST https://ntfy.sh/<topic>` with body = the JSON string (Content-Type text/plain is fine). The web app publishes `pair` immediately via POST — it must not wait for the WebSocket to open (school filters often block `wss://` while still allowing `https://`).
 * Envelope: `{"from":"phone"|"web", "type":"pair"|"offer"|"answer"|"ice"|"bye", ...}`. **Ignore messages whose `from` is yourself.**
-  * `{from, type:'pair', role}` – hello. The web app publishes it immediately and re-sends it **every 15 s until it has seen ANY phone message** (pair/offer/ice) — a repeat `pair` after >5 s resets a phone, so it is kept rare. The phone should, on receiving a web `pair`, create the offer (and may also publish its own `pair` so a waiting web page knows it is there; the web app sets "peer seen" when it receives any phone `pair` or `offer`).
+  * `{from, type:'pair', role}` – hello. The web app publishes it immediately and re-sends it **every ~4 s until it has seen ANY phone message** (pair/offer/ice), then stops. The phone ignores a repeat `pair` within 5 s (and after it sends its offer), but a later repeat can reset it, so the web app must stop once the phone has spoken. The phone should, on receiving a web `pair`, create the offer (and may also publish its own `pair` so a waiting web page knows it is there).
   * `{from:'phone', type:'offer', sdp}` – SDP string (type "offer").
   * `{from:'web', type:'answer', sdp}` – SDP string (type "answer").
   * `{from, type:'ice', candidate:{candidate, sdpMid, sdpMLineIndex}}` – trickle ICE, both directions.

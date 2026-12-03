@@ -2656,11 +2656,18 @@ function loadSavedRot() {
   syncOrientUI();
   applyRotation();
 }
+function phoneRotDeg(r) {
+  const n = +r;
+  if (!Number.isFinite(n)) return null;
+  // APK currently sends Display.rotation (0–3); later builds may send degrees.
+  if (Math.abs(n) <= 3) return n * 90;
+  return n;
+}
 function applyPhoneSize(m) {
   if (!m) return;
   const w = +m.w || +m.width, h = +m.h || +m.height;
   if (w > 0 && h > 0) { S.vw = w; S.vh = h; applyRotation(); }
-  if (m.rot != null) S.phoneRot = +m.rot; // informational only — stream is already oriented
+  if (m.rot != null) S.phoneRot = phoneRotDeg(m.rot); // informational only — stream is already oriented
 }
 function setBlackout(on, opts) {
   S.blackout = !!on;
@@ -2703,42 +2710,155 @@ class Signal {
       this.ws = new WebSocket(url);
       this.ws.onopen = () => { this.send({ type: 'pair', code: this.code, role: 'web' }); this.onstate('open'); };
       this.ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } this.onmsg(m); };
-    } else {
-      // Public pub/sub relay (ntfy.sh): topic = rplay-<code>. Every message is a JSON object {from, type, ...}.
-      this.base = (settings.ntfy || 'https://ntfy.sh').replace(/\/$/, ''); this.topic = 'rplay-' + this.code; this.gotPeer = false;
-      this.ws = new WebSocket(this.base.replace(/^http/, 'ws') + '/' + this.topic + '/ws');
-      this.ws.onopen = () => { this.onstate('open'); this.hello(); this.helloT = setInterval(() => !this.gotPeer && this.hello(), 15000); };
-      this.ws.onmessage = e => {
-        let env; try { env = JSON.parse(e.data); } catch { return; }
-        if (env.event !== 'message') return; let m; try { m = JSON.parse(env.message); } catch { return; }
-        if (!m || m.from !== 'phone') return;
-        this.gotPeer = true; // any phone message: stop re-sending 'pair' (a repeat pair after 5 s resets the phone)
-        if (m.type === 'pair') { /* peer seen */ }
-        else if (m.type === 'offer') {
-          this.gotPeer = true; this.parts = this.parts || {};
-          if (m.n > 1) { const p = this.parts[m.cid] = this.parts[m.cid] || []; p[m.i] = m.sdp; if (p.filter(Boolean).length < m.n) return; delete this.parts[m.cid]; this.onmsg({ type: 'offer', sdp: p.join('') }); }
-          else this.onmsg({ type: 'offer', sdp: m.sdp });
-        }
-        else if (m.type === 'ice' && m.candidate) this.onmsg({ type: 'ice', candidate: m.candidate });
-        else if (m.type === 'bye') this.onmsg({ type: 'peer-left' });
-      };
+      this.ws.onclose = () => { if (!this.closed) this.onstate('closed'); };
+      this.ws.onerror = () => this.onstate('error');
+      return;
     }
-    this.ws.onclose = () => { clearInterval(this.hb); clearInterval(this.helloT); if (!this.closed) this.onstate('closed'); };
-    this.ws.onerror = () => this.onstate('error');
+    // Public pub/sub relay (ntfy.sh): topic = rplay-<code>. Publish is HTTP POST and must
+    // not wait for the WebSocket — school filters often block wss:// while allowing https://.
+    this.base = (settings.ntfy || 'https://ntfy.sh').replace(/\/$/, '');
+    this.topic = 'rplay-' + this.code;
+    this.gotPeer = false;
+    this.parts = {};
+    this.seenIds = new Set();
+    this.lastId = null;
+    this.transport = null;
+    this.since = Math.floor(Date.now() / 1000);
+    this.listenWs();
+    this.wsTimer = setTimeout(() => { if (!this.closed && this.transport !== 'ws') this.fallbackFromWs(); }, 4000);
+    this.hello();
+    this.helloT = setInterval(() => { if (!this.closed && !this.gotPeer) this.hello(); }, 4000);
+  }
+  sinceParam() { return this.lastId || String(this.since); }
+  listenWs() {
+    const url = this.base.replace(/^http/, 'ws') + '/' + this.topic + '/ws?since=' + encodeURIComponent(this.sinceParam());
+    try { this.ws = new WebSocket(url); } catch (e) { this.fallbackFromWs(); return; }
+    this.ws.onopen = () => {
+      if (this.closed) { try { this.ws.close(); } catch {} return; }
+      this.transport = 'ws';
+      clearTimeout(this.wsTimer);
+      this.onstate('open', { transport: 'ws' });
+    };
+    this.ws.onmessage = e => { let env; try { env = JSON.parse(e.data); } catch { return; } this.handleEnv(env); };
+    this.ws.onerror = () => { /* close / 4s timer decide the fallback */ };
+    this.ws.onclose = () => {
+      if (this.closed) return;
+      if (this.transport === 'ws') { this.transport = null; this.listenSse(); }
+      else if (this.transport !== 'sse' && this.transport !== 'poll') this.fallbackFromWs();
+    };
+  }
+  fallbackFromWs() {
+    if (this.closed || this.transport === 'ws' || this.transport === 'sse' || this.transport === 'poll') return;
+    clearTimeout(this.wsTimer);
+    try { if (this.ws) { this.ws.onclose = this.ws.onerror = this.ws.onmessage = this.ws.onopen = null; this.ws.close(); } } catch {}
+    this.ws = null;
+    this.listenSse();
+  }
+  listenSse() {
+    if (this.closed || this.transport === 'ws' || this.transport === 'sse' || this.transport === 'poll') return;
+    const url = this.base + '/' + this.topic + '/sse?since=' + encodeURIComponent(this.sinceParam());
+    try { this.es = new EventSource(url); } catch (e) { this.listenPoll(); return; }
+    this.sseTimer = setTimeout(() => { if (!this.closed && this.transport !== 'sse') { this.dropSse(); this.listenPoll(); } }, 4000);
+    this.es.onopen = () => {
+      if (this.closed) { this.dropSse(); return; }
+      clearTimeout(this.sseTimer);
+      this.transport = 'sse';
+      this.onstate('open', { transport: 'sse' });
+    };
+    this.es.onmessage = e => { let env; try { env = JSON.parse(e.data); } catch { return; } this.handleEnv(env); };
+    this.es.onerror = () => {
+      if (this.closed) return;
+      if (this.transport !== 'sse') { clearTimeout(this.sseTimer); this.dropSse(); this.listenPoll(); }
+      else if (this.es && this.es.readyState === 2) { this.dropSse(); this.listenPoll(); }
+    };
+  }
+  dropSse() { clearTimeout(this.sseTimer); try { if (this.es) this.es.close(); } catch {} this.es = null; if (this.transport === 'sse') this.transport = null; }
+  listenPoll() {
+    if (this.closed || this.transport === 'ws' || this.transport === 'sse') return;
+    if (this.transport !== 'poll') { this.transport = 'poll'; this.onstate('open', { transport: 'poll' }); }
+    const tick = async () => {
+      if (this.closed) return;
+      try {
+        const r = await fetch(this.base + '/' + this.topic + '/json?poll=1&since=' + encodeURIComponent(this.sinceParam()));
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const text = await r.text();
+        for (const line of text.split('\n')) {
+          if (!line.trim()) continue;
+          let env; try { env = JSON.parse(line); } catch { continue; }
+          this.handleEnv(env);
+        }
+      } catch (e) {
+        if (!this.closed) this.onstate('error', { error: e.message || String(e) });
+      }
+      if (!this.closed) this.pollT = setTimeout(tick, 1000);
+    };
+    tick();
+  }
+  handleEnv(env) {
+    if (!env || typeof env !== 'object') return;
+    if (env.id) {
+      if (this.seenIds.has(env.id)) return;
+      this.seenIds.add(env.id);
+      this.lastId = env.id;
+      if (this.seenIds.size > 300) { const it = this.seenIds.values(); for (let i = 0; i < 50; i++) this.seenIds.delete(it.next().value); }
+    }
+    if (env.event !== 'message') return;
+    let m; try { m = JSON.parse(env.message); } catch { return; }
+    if (!m || m.from !== 'phone') return;
+    if (m.type === 'bye') {
+      this.gotPeer = false;
+      clearInterval(this.helloT);
+      this.helloT = null;
+      this.hello();
+      this.helloT = setInterval(() => { if (!this.closed && !this.gotPeer) this.hello(); }, 4000);
+      this.onmsg({ type: 'peer-left' });
+      return;
+    }
+    if (!this.gotPeer) { this.gotPeer = true; clearInterval(this.helloT); this.helloT = null; } // stop repeat pair; a pair >5s after the last one resets the phone
+    if (m.type === 'pair') return;
+    if (m.type === 'offer') {
+      this.parts = this.parts || {};
+      if (m.n > 1) {
+        const p = this.parts[m.cid] = this.parts[m.cid] || [];
+        p[m.i] = m.sdp;
+        if (p.filter(x => x != null).length < m.n) return;
+        delete this.parts[m.cid];
+        this.onmsg({ type: 'offer', sdp: p.join('') });
+      } else this.onmsg({ type: 'offer', sdp: m.sdp });
+    } else if (m.type === 'ice' && m.candidate) this.onmsg({ type: 'ice', candidate: m.candidate });
   }
   hello() { this.pub({ type: 'pair', role: 'web' }); }
   // ntfy limits a message to 4096 bytes, so long SDP strings are split into chunks {cid,i,n,sdp:<part>} (see PROTOCOL.md)
   pub(o) {
-    const post = b => fetch(this.base + '/' + this.topic, { method: 'POST', body: JSON.stringify(Object.assign({ from: 'web' }, b)) }).catch(() => {});
-    if (o.sdp && o.sdp.length > 2800) { const cid = rnd(4), n = Math.ceil(o.sdp.length / 2800); (async () => { for (let i = 0; i < n; i++) { await post({ type: o.type, cid, i, n, sdp: o.sdp.slice(i * 2800, (i + 1) * 2800) }); } })(); }
-    else post(o);
+    const post = async b => {
+      const r = await fetch(this.base + '/' + this.topic, { method: 'POST', body: JSON.stringify(Object.assign({ from: 'web' }, b)) });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+    };
+    const run = async () => {
+      try {
+        if (o.sdp && o.sdp.length > 2800) {
+          const cid = rnd(4), n = Math.ceil(o.sdp.length / 2800);
+          for (let i = 0; i < n; i++) await post({ type: o.type, cid, i, n, sdp: o.sdp.slice(i * 2800, (i + 1) * 2800) });
+        } else await post(o);
+      } catch (e) {
+        if (!this.closed) this.onstate('error', { error: e.message || String(e) });
+      }
+    };
+    return run();
   }
   send(m) {
-    if (settings.sig === 'own') { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); return; }
+    if (settings.sig === 'own') { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); return; }
     if (m.type === 'answer' || m.type === 'ice') this.pub(m);
   }
-  close() { this.closed = true; clearInterval(this.hb); clearInterval(this.helloT); try { this.ws.close(); } catch {} }
+  close() {
+    this.closed = true;
+    clearInterval(this.hb); clearInterval(this.helloT); clearTimeout(this.wsTimer); clearTimeout(this.sseTimer); clearTimeout(this.pollT);
+    try { if (this.ws) this.ws.close(); } catch {}
+    try { if (this.es) this.es.close(); } catch {}
+    this.ws = null; this.es = null;
+  }
 }
+
 
 /* ---------------- WebRTC session ---------------- */
 function caps() { const r = RTCRtpReceiver.getCapabilities('video'); return r ? r.codecs : []; }
@@ -2768,11 +2888,22 @@ function startRtc(code) {
   };
   pc.ondatachannel = e => { if (e.channel.label === 'input') bindChannel(e.channel); else if (e.channel.label === 'input-fast') { S.fast = e.channel; e.channel.onclose = () => { if (S.fast === e.channel) S.fast = null; }; e.channel.onmessage = ev => { try { onPhoneMsg(JSON.parse(ev.data)); } catch {} }; } };
   pc.onicecandidate = e => e.candidate && S.sig.send({ type: 'ice', candidate: e.candidate.toJSON() });
+  let iceNoted = false;
+  const iceFailed = () => {
+    if (iceNoted || S.pc !== pc) return;
+    iceNoted = true;
+    const hint = settings.turn
+      ? 'A TURN server is set in Settings, but the connection still failed. The network may be blocking media, or the TURN URL may be wrong.'
+      : 'This network may be blocking WebRTC media (UDP/STUN). If you have a TURN server, add it in Settings and reconnect.';
+    conn('Connection failed (ICE). ' + hint);
+    toast('Connection failed — a TURN server may be needed (Settings)');
+  };
   pc.onconnectionstatechange = () => {
     const s = pc.connectionState; if (s === 'connecting') conn('Connecting…');
-    if (s === 'failed') { toast('Connection failed — a TURN server may be needed'); endSession(); }
+    if (s === 'failed') iceFailed();
     if (s === 'disconnected') toast('Connection unstable…');
   };
+  pc.oniceconnectionstatechange = () => { if (pc.iceConnectionState === 'failed') iceFailed(); };
   S.sig = new Signal(code, async m => {
     try {
       if (m.type === 'offer') {
@@ -2787,8 +2918,15 @@ function startRtc(code) {
       } else if (m.type === 'peer-left') { toast('Phone left'); }
       else if (m.type === 'error') { toast('Signaling: ' + m.error); }
     } catch (e) { console.error(e); toast('Negotiation error: ' + e.message); }
-  }, st => {
-        if (st === 'error' && !S.dc) conn('Cannot reach signaling server…');
+  }, (st, info) => {
+    if (S.dc) return;
+    if (st === 'error') {
+      const detail = (info && info.error) ? ' (' + info.error + ')' : '';
+      conn("Can't reach the pairing server (ntfy.sh) — network filter?" + detail);
+    } else if (st === 'open' && info && info.transport && pc.connectionState === 'new') {
+      const names = { ws: 'WebSocket', sse: 'SSE', poll: 'HTTP poll' };
+      conn(`Waiting for phone… enter code ${code} in the app · via ${names[info.transport] || info.transport}`);
+    }
   });
   clearInterval(S.statsT); S.statsT = setInterval(pollStats, 1000);
 }
@@ -2810,14 +2948,15 @@ function onPhoneMsg(m) {
   } else if (m.t === 'stats') {
     Object.assign(S.phone, m);
     applyPhoneSize(m);
-    $('oTemp').textContent = m.tempC != null ? m.tempC.toFixed(0) + '°C' : '–';
+    const temp = m.tempC != null ? +m.tempC : (m.temp != null ? +m.temp : null);
+    $('oTemp').textContent = temp != null && Number.isFinite(temp) ? temp.toFixed(0) + '°C' : '–';
     $('oBat').textContent = m.battery != null ? m.battery + '%' : '–';
-    $('oHeat').hidden = !(m.tempC >= 42);
-    if (m.tempC >= 42 && !onPhoneMsg.warned) { onPhoneMsg.warned = true; toast('🔥 Phone is getting hot (' + m.tempC.toFixed(0) + '°C)', 4000); }
+    $('oHeat').hidden = !(temp >= 42);
+    if (temp >= 42 && !onPhoneMsg.warned) { onPhoneMsg.warned = true; toast('🔥 Phone is getting hot (' + temp.toFixed(0) + '°C)', 4000); }
   } else if ((m.t === 'blackout' || m.type === 'blackout') && m.on != null) {
     setBlackout(!!m.on, { fromPhone: true });
-  } else if (m.t === 'clip' && m.text != null) {
-    navigator.clipboard && navigator.clipboard.writeText(m.text).then(() => toast('Phone clipboard copied'), () => {});
+  } else if ((m.t === 'clip' || m.t === 'clipboard') && (m.text != null || m.content != null)) {
+    navigator.clipboard && navigator.clipboard.writeText(m.text ?? m.content).then(() => toast('Phone clipboard copied'), () => {});
   } else if (m.t === 'file') {
     recvFile.begin(m);
   } else if (m.t === 'filechunk') recvFile.chunk(m);
@@ -2914,7 +3053,7 @@ class Lan {
       if (o.key === 'Backspace') this.cmd({ type: 'backspace' }); else if (o.key === 'Delete') this.cmd({ type: 'delete' });
       else if (o.key === 'Enter') this.cmd({ type: 'text', content: '\n' });
       else if (o.key && o.key.length === 1 && !o.ctrl) this.cmd({ type: 'text', content: o.key });
-    } else if (o.t === 'clip') this.cmd({ type: 'text', content: o.text });
+    } else if (o.t === 'clip' || o.t === 'clipboard') this.cmd({ type: 'text', content: o.text });
   }
   close() { try { this.ws.onclose = null; this.ws.close(1000, 'Client disconnect'); this.dec && this.dec.close(); this.ac && this.ac.close(); } catch {} }
 }
@@ -2975,7 +3114,7 @@ function toggleRec() {
   r.start(1000); $('bRec').classList.add('on'); toast('Recording…');
 }
 async function sendClip() {
-  try { const t = await navigator.clipboard.readText(); sendInput({ t: 'clip', text: t }); toast('Clipboard sent'); } catch { toast('Clipboard permission denied'); }
+  try { const t = await navigator.clipboard.readText(); sendInput({ t: 'clipboard', text: t }); toast('Clipboard sent'); } catch { toast('Clipboard permission denied'); }
 }
 async function sendFile(f) {
   if (S.mode !== 'rtc' || !S.dc) return toast('File transfer needs a WebRTC session');
@@ -3383,7 +3522,7 @@ stage.addEventListener('mousemove', e => $('bar').classList.toggle('show', e.cli
 stage.addEventListener('dragover', e => { e.preventDefault(); $('drop').hidden = false; });
 stage.addEventListener('dragleave', () => $('drop').hidden = true);
 stage.addEventListener('drop', e => { e.preventDefault(); $('drop').hidden = true; [...e.dataTransfer.files].forEach(sendFile); });
-document.addEventListener('paste', e => { if (S.mode && e.target.tagName !== 'INPUT') { const t = e.clipboardData.getData('text'); if (t) sendInput({ t: 'clip', text: t }); } });
+document.addEventListener('paste', e => { if (S.mode && e.target.tagName !== 'INPUT') { const t = e.clipboardData.getData('text'); if (t) sendInput({ t: 'clipboard', text: t }); } });
 
 /* settings */
 $('btnSettings').onclick = () => {
