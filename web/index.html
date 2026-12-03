@@ -57,7 +57,7 @@
       <div class="card"><h3>Saved devices</h3><div id="devices" class="devices"></div></div>
     </div>
     <div class="card lan"><h3>Direct LAN <span class="pill">RemotePhone-style apps</span></h3>
-      <p class="muted small">Connect straight to a phone running a WebSocket server (default port 8765, wss:// with self-signed cert; H.264 + JSON). No pairing code, no signaling. Works when this site is https because it uses <b>wss</b>, but you must trust the phone's certificate once.</p>
+      <p class="muted small">For other RemotePhone-style apps only (not the RemotePlay APK's wired page). Connect straight to a phone WebSocket on port 8765. From this hosted https site the browser requires <b>wss</b> and a once-trusted certificate. For RemotePlay wired/USB mode, open <code>http://&lt;gateway IP&gt;:8765/</code> instead (see below).</p>
       <div class="row lanrow"><input id="lanHost" placeholder="Phone IP, e.g. 192.168.1.42"><input id="lanPort" value="8765" class="portin"></div>
       <input id="lanFp" class="fp" placeholder="Certificate SHA-256 fingerprint (optional, recommended)" spellcheck="false">
       <div class="row lanrow"><button id="btnTrust" class="secondary" style="margin-top:10px">1 · Open phone to trust certificate</button><button id="btnLan" class="primary" style="margin-top:10px">2 · Connect</button></div>
@@ -67,11 +67,14 @@
       <ol class="small muted">
         <li>Plug the phone into the computer with a data-capable USB cable.</li>
         <li>On the phone: Settings → Network &amp; internet → Hotspot &amp; tethering → <b>USB tethering</b> (turn on).</li>
-        <li>The computer gets a direct network link to the phone. Pair as usual: the badge in the toolbar should read <b>Wired/LAN direct</b>. For a fully offline link, tick <i>Local only ICE</i> in Settings (or open the page the phone serves, if your RemotePlay app offers it).</li>
-        <li>Tip: a Wi-Fi hotspot from the phone or a dedicated 5 GHz router also gives a direct link.</li>
+        <li>On a Chromebook: Settings → Network → Ethernet, and copy the <b>gateway IP</b> (that is the phone). On other computers, the USB-tether gateway or the phone's shown IP.</li>
+        <li>Open <code>http://&lt;gateway IP&gt;:8765/</code> in the browser — plain <b>http</b>, port <b>8765</b> (not https, not 8443). The phone serves this page; no internet needed.</li>
+        <li>Enter the 6-digit code from the RemotePlay app. The toolbar badge should read <b>Wired/LAN direct</b>.</li>
       </ol>
-      <p class="small muted">School-managed Chromebooks and some work PCs block USB tethering / network adapters. If it doesn't appear, it is blocked by policy — use the same Wi-Fi instead.</p>
+      <div class="row lanrow"><input id="wiredHost" placeholder="Gateway / phone IP, e.g. 192.168.42.129"><button type="button" id="btnWiredOpen" class="secondary">Open http://…:8765/</button></div>
+      <p class="small muted">School-managed Chromebooks and some work PCs block USB tethering. If Ethernet never appears, it is blocked by policy — use the same Wi-Fi, or open <code>http://&lt;phone-IP&gt;:8765/</code> on the LAN.</p>
     </details>
+
     <p class="muted small foot"><span id="ver"></span> · Network: phone and browser need internet access to STUN/signaling. Same Wi-Fi gives lowest latency; across the internet add a TURN server in Settings (expect higher latency).</p>
   </section>
 </main>

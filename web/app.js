@@ -1,8 +1,8 @@
 'use strict';
 /* RemotePlay web client. See ../PROTOCOL.md for the wire contract. */
 /* ---- Release constants (edit here) ---- */
-const APP_VERSION = '1.2.0';
-const APK_URL = 'https://gofile.io/d/2PJsZA52'; // <- put the final APK download link here
+const APP_VERSION = '1.2.1';
+const APK_URL = 'https://gofile.io/d/IFkL9kBT'; // APK 1.3.0
 const WAIT_PHONE_MS = 60000, WAIT_APPROVE_MS = 35000, WAIT_MEDIA_MS = 25000;
 const $ = id => document.getElementById(id);
 const dbg = (...a) => { if (/[?&]debug\b/.test(location.search)) console.log('[RemotePlay]', ...a); };
@@ -286,7 +286,15 @@ function setBlackout(on, opts) {
 S.rootOpts = [];
 const hasRoot = id => S.rootOpts.some(o => o.id === id);
 function setRootCaps(caps) {
-  S.rootOpts = caps && caps.root && Array.isArray(caps.rootOpts) ? caps.rootOpts.filter(o => o && o.id).map(o => ({ id: String(o.id), label: String(o.label || o.id), on: !!o.on })) : [];
+  const ROOT_LABELS = {
+    screenoff: 'Turn the screen off', input: 'Root input injection (lower latency)', gamepad: 'Virtual gamepad',
+    audio: 'Route / capture audio', noprompt: 'Skip permission prompts', autosetup: 'Auto-setup',
+    refresh: 'Refresh capture', perf: 'Performance governor (disable thermal throttle)',
+    injectinput: 'Root input injection (lower latency)', uinputpad: 'Virtual gamepad',
+    nodoze: 'Keep the phone awake', stayon: 'Keep the screen on',
+  };
+  S.rootOpts = caps && caps.root && Array.isArray(caps.rootOpts) ? caps.rootOpts.filter(o => o && o.id).map(o => ({ id: String(o.id), label: String(o.label || ROOT_LABELS[o.id] || o.id), on: !!o.on })) : [];
+
   $('bRoot').hidden = !(caps && caps.root); renderRoot();
 }
 function renderRoot() {
@@ -341,15 +349,8 @@ class Signal {
   constructor(code, onmsg, onstate) { this.code = code; this.onmsg = onmsg; this.onstate = onstate; this.open(); }
   open() {
     this.closed = false;
-    if (settings.sig === 'own') {
-      const url = settings.ws || ((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/');
-      this.ws = new WebSocket(url);
-      this.ws.onopen = () => { this.send({ type: 'pair', code: this.code, role: 'web', bid: browserId(), ua: browserLabel() }); this.onstate('open'); };
-      this.ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } this.onmsg(m); };
-      this.ws.onclose = () => { if (!this.closed) this.onstate('closed'); };
-      this.ws.onerror = () => this.onstate('error');
-      return;
-    }
+    if (settings.sig === 'own') { this.openOwn(); return; }
+
     // Public pub/sub relay (ntfy.sh): topic = rplay-<code>. Publish is HTTP POST and must
     // not wait for the WebSocket — school filters often block wss:// while allowing https://.
     this.base = (settings.ntfy || 'https://ntfy.sh').replace(/\/$/, '');
@@ -488,12 +489,48 @@ class Signal {
     };
     return run();
   }
+  // Own-server / local phone: scheme follows the page (http→ws, https→wss). Try /ws, then /.
+  ownUrls() {
+    const proto = (location.protocol === 'https:' ? 'wss://' : 'ws://');
+    if (settings.ws) {
+      let u = settings.ws.trim();
+      if (!/^wss?:\/\//i.test(u)) u = proto + u.replace(/^\/+/, '');
+      if (/^wss?:\/\/[^/]+\/.+/i.test(u)) return [u]; // explicit path
+      u = u.replace(/\/$/, '');
+      return [u + '/ws', u + '/'];
+    }
+    const base = proto + location.host;
+    return [base + '/ws', base + '/'];
+  }
+  openOwn() {
+    this.ownQueue = this.ownUrls();
+    this.tryOwn();
+  }
+  tryOwn() {
+    const url = this.ownQueue.shift();
+    if (!url) { this.onstate('error', { error: 'no signaling WebSocket' }); return; }
+    this.ownOpened = false;
+    try { this.ws = new WebSocket(url); } catch (e) { this.tryOwn(); return; }
+    this.ws.onopen = () => {
+      this.ownOpened = true;
+      this.send({ type: 'pair', code: this.code, role: 'web', bid: browserId(), ua: browserLabel() });
+      this.onstate('open');
+    };
+    this.ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } this.onmsg(m); };
+    this.ws.onclose = () => {
+      if (this.closed) return;
+      if (!this.ownOpened && this.ownQueue.length) return this.tryOwn();
+      this.onstate(this.ownOpened ? 'closed' : 'error');
+    };
+    this.ws.onerror = () => { /* close handler decides fallback vs error */ };
+  }
   send(m) {
+
     if (settings.sig === 'own') { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); return; }
     if (m.type === 'answer' || m.type === 'ice') this.pub(m);
   }
   close() {
-    this.closed = true;
+    this.closed = true; this.ownQueue = [];
     clearInterval(this.hb); clearInterval(this.helloT); clearTimeout(this.wsTimer); clearTimeout(this.sseTimer); clearTimeout(this.pollT);
     try { if (this.ws) this.ws.close(); } catch {}
     try { if (this.es) this.es.close(); } catch {}
@@ -1258,7 +1295,13 @@ function renderDevices() {
     el.appendChild(row);
   });
 }
+$('btnWiredOpen') && ($('btnWiredOpen').onclick = () => {
+  const h = $('wiredHost').value.trim(); if (!h) return setMsg('Enter the gateway / phone IP first', true);
+  const host = h.includes(':') && !h.startsWith('[') ? '[' + h + ']' : h;
+  window.open('http://' + host + ':8765/', '_blank', 'noopener');
+});
 /* Direct LAN form */
+
 $('lanHost').value = store.get('lanHost', ''); $('lanFp').value = store.get('lanFp', '');
 $('btnTrust').onclick = () => { const h = $('lanHost').value.trim(); if (!h) return setMsg('Enter the phone IP first', true); window.open(`https://${h.includes(':') ? '[' + h + ']' : h}:${$('lanPort').value || 8765}/`, '_blank', 'noopener'); setMsg('Accept the certificate warning in the new tab, close it, then press Connect.'); };
 $('btnLan').onclick = () => { const h = $('lanHost').value.trim(); if (!h) return setMsg('Enter the phone IP', true); store.set('lanHost', h); store.set('lanFp', $('lanFp').value); S.profile = $('profileSel').value; startLan(h, +$('lanPort').value || 8765, $('lanFp').value); };
@@ -1456,6 +1499,6 @@ initRelease();
 function badge() { $('sigBadge').textContent = LOCAL_MODE ? 'Local mode: signaling via this phone, no internet needed' : settings.sig === 'own' ? 'Signaling: own server' : 'Signaling: public relay (ntfy)'; }
 badge(); drawQr(); renderDevices();
 // codecs info for debugging
-if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect, get layout() { return layout; }, maps, lookMove, releaseAll, setRootCaps, onPhoneMsg, hasRoot, rootSet, useProfile, PRESETS, connType };
+if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect, get layout() { return layout; }, maps, lookMove, releaseAll, setRootCaps, onPhoneMsg, hasRoot, rootSet, useProfile, PRESETS, connType, Signal, LOCAL_MODE, iceServers };
 const pc = params.get('code');
 if (/^\d{6}$/.test(pc || '')) { boxes.forEach((b, i) => b.value = pc[i]); setTimeout(() => go(pc), 300); try { history.replaceState(null, '', location.pathname); } catch {} }
