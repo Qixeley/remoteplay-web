@@ -2609,8 +2609,8 @@ var qrcode = function() {
 <script>'use strict';
 /* RemotePlay web client. See ../PROTOCOL.md for the wire contract. */
 /* ---- Release constants (edit here) ---- */
-const APP_VERSION = '1.3.0';
-const APK_URL = 'https://gofile.io/d/IFkL9kBT'; // APK 1.3.0
+const APP_VERSION = '1.3.1';
+const APK_URL = 'https://gofile.io/d/OvmY7NU0'; // APK 1.4.0
 const WAIT_PHONE_MS = 60000, WAIT_APPROVE_MS = 35000, WAIT_MEDIA_MS = 25000;
 const $ = id => document.getElementById(id);
 const dbg = (...a) => { if (/[?&]debug\b/.test(location.search)) console.log('[RemotePlay]', ...a); };
@@ -2914,6 +2914,7 @@ function setRootCaps(caps) {
     refresh: 'Refresh capture', perf: 'Performance governor (disable thermal throttle)',
     injectinput: 'Root input injection (lower latency)', uinputpad: 'Virtual gamepad',
     nodoze: 'Keep the phone awake', stayon: 'Keep the screen on',
+    dex: 'Desktop mode (DeX)',
   };
   S.rootOpts = caps && caps.root && Array.isArray(caps.rootOpts) ? caps.rootOpts.filter(o => o && o.id).map(o => ({ id: String(o.id), label: String(o.label || ROOT_LABELS[o.id] || o.id), on: !!o.on })) : [];
 
@@ -2993,14 +2994,18 @@ function requestDesktop(on) {
 function onDisplayReply(m) {
   clearTimeout(S.deskT); S.desktopPending = false;
   const b = $('bDesk'); if (b) b.disabled = false;
-  if (m.ok === false) {
-    toast(m.err ? String(m.err) : 'Desktop mode failed', 4000);
-    S.desktopWant = S.desktop;
-    if (b) b.classList.toggle('on', S.desktop);
+  if (m.ok === false) toast(m.err ? String(m.err) : 'Desktop mode failed', 4000);
+  if (m.w > 0 && m.h > 0) { S.vw = +m.w; S.vh = +m.h; }
+  // APK 1.4.0: `mode` is the mode now in effect, including after a late setup failure
+  // (`{t:'display', mode:'phone', ok:false, err}` sent seconds after an initial ok:true).
+  if (m.mode === 'desktop' || m.mode === 'phone') {
+    applyDesktop(m.mode === 'desktop', m.ok === false);
     return;
   }
-  if (m.w > 0 && m.h > 0) { S.vw = +m.w; S.vh = +m.h; }
-  applyDesktop(m.mode === 'desktop');
+  if (m.ok === false) {
+    S.desktopWant = S.desktop;
+    if (b) b.classList.toggle('on', S.desktop);
+  }
 }
 function applyDesktop(on, silent) {
   on = !!on;
