@@ -69,22 +69,6 @@
 
 <main id="session" class="screen">
   <div id="stage" class="stage">
-    <div id="surf">
-      <video id="video" autoplay playsinline muted></video>
-      <canvas id="dcanvas" hidden></canvas>
-      <div id="vlayer" class="vlayer" hidden></div>
-    </div>
-    <div id="connecting" class="connecting" role="status" aria-live="polite"><div class="spinner"></div><div id="connText">Waiting for phone…</div><div class="connbtns"><button id="btnRetry" class="primary">Retry</button><button id="btnCancel" class="ghost">Cancel</button></div></div>
-    
-    <div id="vpad" class="vpad" hidden>
-      <div class="stick" id="stickL"><i></i></div><div class="stick" id="stickR"><i></i></div>
-      <div class="dpad"><b data-b="12">▲</b><b data-b="14">◀</b><b data-b="15">▶</b><b data-b="13">▼</b></div>
-      <div class="abxy"><b data-b="3">Y</b><b data-b="2">X</b><b data-b="1">B</b><b data-b="0">A</b></div>
-      <div class="shoulders"><b data-b="4">LB</b><b data-b="6">LT</b><b data-b="5">RB</b><b data-b="7">RT</b></div>
-      <div class="mid"><b data-b="8">⧉</b><b data-b="9">☰</b></div>
-    </div>
-    <div id="overlay" class="overlay" hidden><div>FPS <b id="oFps">–</b></div><div>Latency <b id="oLat">–</b></div><div>Bitrate <b id="oBr">–</b></div><div>Temp <b id="oTemp">–</b></div><div>Codec <b id="oCodec">–</b></div><div>Battery <b id="oBat">–</b></div><div id="oHeat" class="heat" hidden>🔥 Phone is hot</div></div>
-    <div id="toast" class="toast"></div>
     <div id="bar" class="bar">
       <div class="bar-in">
         <span id="devName" class="devname">Phone</span>
@@ -117,10 +101,29 @@
         <button id="bEnd" class="danger" title="Disconnect">Disconnect</button>
       </div>
     </div>
+    <div id="view" class="view">
+      <button type="button" id="barHandle" class="bar-handle" title="Show toolbar" hidden>▾</button>
+    <div id="surf">
+      <video id="video" autoplay playsinline muted></video>
+      <canvas id="dcanvas" hidden></canvas>
+      <div id="vlayer" class="vlayer" hidden></div>
+    </div>
+    <div id="connecting" class="connecting" role="status" aria-live="polite"><div class="spinner"></div><div id="connText">Waiting for phone…</div><div class="connbtns"><button id="btnRetry" class="primary">Retry</button><button id="btnCancel" class="ghost">Cancel</button></div></div>
+    
+    <div id="vpad" class="vpad" hidden>
+      <div class="stick" id="stickL"><i></i></div><div class="stick" id="stickR"><i></i></div>
+      <div class="dpad"><b data-b="12">▲</b><b data-b="14">◀</b><b data-b="15">▶</b><b data-b="13">▼</b></div>
+      <div class="abxy"><b data-b="3">Y</b><b data-b="2">X</b><b data-b="1">B</b><b data-b="0">A</b></div>
+      <div class="shoulders"><b data-b="4">LB</b><b data-b="6">LT</b><b data-b="5">RB</b><b data-b="7">RT</b></div>
+      <div class="mid"><b data-b="8">⧉</b><b data-b="9">☰</b></div>
+    </div>
+    <div id="overlay" class="overlay" hidden><div>FPS <b id="oFps">–</b></div><div>Latency <b id="oLat">–</b></div><div>Bitrate <b id="oBr">–</b></div><div>Temp <b id="oTemp">–</b></div><div>Codec <b id="oCodec">–</b></div><div>Battery <b id="oBat">–</b></div><div id="oHeat" class="heat" hidden>🔥 Phone is hot</div></div>
+    <div id="toast" class="toast"></div>
     <button type="button" id="soundPrompt" class="sound-prompt" hidden>Click to enable sound</button>
     <div id="pipPlaceholder" class="pip-ph" hidden>Playing in a pop-out window. Close it or press <b>Pop out</b> again to return.</div>
     <div id="drop" class="drop" hidden>Drop file to send to phone</div>
     <input type="file" id="fileIn" hidden>
+    </div>
   </div>
 </main>
 

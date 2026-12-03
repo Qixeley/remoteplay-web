@@ -142,8 +142,8 @@ const norm = e => {
 };
 function stageSize() {
   if (S.pipWin && !S.pipWin.closed) return { w: S.pipWin.innerWidth || 1, h: S.pipWin.innerHeight || 1 };
-  const stage = $('stage');
-  return { w: (stage && stage.clientWidth) || 1, h: (stage && stage.clientHeight) || 1 };
+  const box = $('view') || $('stage');
+  return { w: (box && box.clientWidth) || 1, h: (box && box.clientHeight) || 1 };
 }
 /* Size #surf to the native aspect and CSS-rotate it so the picture still fits the stage (or the PiP window). */
 function applyRotation() {
@@ -1114,8 +1114,8 @@ function closePip(quiet) {
   try { if (document.pictureInPictureElement) document.exitPictureInPicture(); } catch {}
   if (S.pipRaf) cancelAnimationFrame(S.pipRaf);
   S.pipFallback = null;
-  const surf = $('surf'), stage = $('stage');
-  if (surf && stage && surf.parentElement !== stage) stage.insertBefore(surf, stage.firstChild);
+  const surf = $('surf'), home = $('view') || $('stage');
+  if (surf && home && surf.parentElement !== home) home.insertBefore(surf, home.firstChild);
   const ph = $('pipPlaceholder'); if (ph) ph.hidden = true;
   pipBtnState(false);
   applyRotation();
@@ -1136,8 +1136,38 @@ syncOrientUI();
 $('bOverlay').onclick = () => { $('overlay').hidden = !$('overlay').hidden; $('bOverlay').classList.toggle('on', !$('overlay').hidden); };
 $('bPad').onclick = () => { $('vpad').hidden = !$('vpad').hidden; $('bPad').classList.toggle('on', !$('vpad').hidden); };
 ['bPreset', 'bFps', 'bRes'].forEach(id => $(id).onchange = sendQuality);
+function isFs() { return !!document.fullscreenElement && (document.fullscreenElement === $('stage') || ($('stage') && $('stage').contains(document.fullscreenElement))); }
+function hideBar() {
+  if (!isFs()) return;
+  const bar = $('bar'), handle = $('barHandle');
+  if ((bar && bar.matches(':hover')) || (handle && handle.matches(':hover'))) { S.barT = setTimeout(hideBar, 2000); return; }
+  if (bar) bar.classList.remove('show');
+}
+function showBar(autoHide) {
+  const bar = $('bar'); if (!bar) return;
+  bar.classList.add('show');
+  clearTimeout(S.barT);
+  if (autoHide && isFs()) S.barT = setTimeout(hideBar, 2000);
+}
+function syncBarMode() {
+  const fs = isFs(), stage = $('stage'), handle = $('barHandle');
+  if (stage) stage.classList.toggle('fs', fs);
+  if (handle) handle.hidden = !fs;
+  if (!fs) { const bar = $('bar'); if (bar) bar.classList.remove('show'); clearTimeout(S.barT); }
+  else showBar(true);
+  applyRotation();
+}
+document.addEventListener('fullscreenchange', syncBarMode);
 const stage = $('stage');
-stage.addEventListener('mousemove', e => $('bar').classList.toggle('show', e.clientY < 70));
+stage.addEventListener('mousemove', e => {
+  if (!isFs()) return;
+  const view = $('view') || stage;
+  const top = view.getBoundingClientRect().top;
+  if (e.clientY - top <= 10) showBar(true);
+});
+const barEl = $('bar');
+if (barEl) barEl.addEventListener('mousemove', () => { if (isFs()) showBar(true); });
+if ($('barHandle')) $('barHandle').onclick = e => { e.stopPropagation(); if ($('bar').classList.contains('show')) hideBar(); else showBar(true); };
 stage.addEventListener('dragover', e => { e.preventDefault(); $('drop').hidden = false; });
 stage.addEventListener('dragleave', () => $('drop').hidden = true);
 stage.addEventListener('drop', e => { e.preventDefault(); $('drop').hidden = true; [...e.dataTransfer.files].forEach(sendFile); });
@@ -1156,6 +1186,6 @@ initRelease();
 function badge() { $('sigBadge').textContent = settings.sig === 'own' ? 'Signaling: own server' : 'Signaling: public relay (ntfy)'; }
 badge(); drawQr(); renderDevices();
 // codecs info for debugging
-window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect };
+if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect };
 const pc = params.get('code');
 if (/^\d{6}$/.test(pc || '')) { boxes.forEach((b, i) => b.value = pc[i]); setTimeout(() => go(pc), 300); try { history.replaceState(null, '', location.pathname); } catch {} }
