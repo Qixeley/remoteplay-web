@@ -1,8 +1,16 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RemotePlay — control your Android from any browser</title>
+<title>RemotePlay — mirror and control your Android phone from any browser</title>
+<meta name="description" content="RemotePlay streams your Android screen to any browser with low latency and full touch, keyboard and gamepad control. Free, peer-to-peer, nothing stored.">
 <meta name="theme-color" content="#0b0c10">
+<meta name="color-scheme" content="dark">
+<meta property="og:type" content="website"><meta property="og:site_name" content="RemotePlay">
+<meta property="og:title" content="RemotePlay — your Android phone in any browser">
+<meta property="og:description" content="Low-latency Android screen mirroring with touch, keyboard and gamepad control. Pair with a 6-digit code.">
+<meta name="twitter:card" content="summary"><meta name="twitter:title" content="RemotePlay — your Android phone in any browser">
+<meta name="twitter:description" content="Low-latency Android screen mirroring with touch, keyboard and gamepad control. Pair with a 6-digit code.">
+<meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235e6ad2'/%3E%3Cpath d='M12 9l11 7-11 7z' fill='white'/%3E%3C/svg%3E">
 <style>:root{--bg:#0b0c10;--panel:#14161d;--panel2:#1b1e27;--line:#262a36;--tx:#e8eaf0;--mut:#8b90a0;--ac:#5e6ad2;--ac2:#8a5cf6;--ok:#3fcf8e;--bad:#ef5b5b}
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:15px/1.5 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webkit-font-smoothing:antialiased}
@@ -84,6 +92,12 @@ dialog .row{margin-top:18px;justify-content:flex-end}
 .pip-ph{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:16px;text-align:center;padding:40px;pointer-events:none}
 .pip-ph[hidden]{display:none!important}
 @media(max-width:760px){.seg button{padding:8px 12px}#bPip,.pip-btn{display:inline-flex!important}}
+
+.connecting #connText{max-width:min(480px,86vw);text-align:center;line-height:1.45;padding:0 12px}
+.connbtns{display:flex;gap:10px}#btnRetry{display:none}
+.connecting.failed .spinner{display:none}.connecting.failed #btnRetry{display:inline-block}
+.how .steps{margin:8px 0 0;padding-left:20px;line-height:1.6}.how a{color:var(--ac)}
+@media(max-width:480px){.codeboxes input{width:38px;height:52px}.hero h1{font-size:30px}.pair{padding:18px}.qrwrap{flex-direction:column}}
 </style>
 </head><body>
 <div class="bg"></div>
@@ -113,6 +127,15 @@ dialog .row{margin-top:18px;justify-content:flex-end}
       </div>
       <p id="pairMsg" class="msg"></p>
     </div>
+    <div class="card how">
+      <h3>How it works</h3>
+      <ol class="muted small steps">
+        <li><b>Get the app.</b> <a data-apk href="#" target="_blank">Download the Android app (APK)</a> and install it. Android may ask you to allow installs from your browser or files app.</li>
+        <li><b>Start sharing.</b> Open RemotePlay on the phone, allow screen capture, and note the 6-digit code (or scan the QR below).</li>
+        <li><b>Connect.</b> Enter the code above. Video and controls go straight between your phone and this browser.</li>
+      </ol>
+      <p class="muted small" style="margin:10px 0 0"><b>Privacy:</b> the code is exchanged through the public <code>ntfy.sh</code> relay, so anyone who guesses it during pairing could try to connect — keep the app on the pairing screen only while you are connecting. Screen video, audio and controls are sent peer-to-peer over encrypted WebRTC and never touch our servers. This site stores nothing on a server; saved devices and settings stay in your browser (localStorage).</p>
+    </div>
     <div class="grid2">
       <div class="card"><h3>Scan to pair from your phone</h3><p class="muted small">The QR encodes this site and a fresh code. In the app, choose <b>Scan QR</b>.</p>
         <div class="qrwrap"><div id="qr"></div><div><div class="muted small">Your session code</div><div id="qrCode" class="bigcode">------</div><button id="btnNewCode" class="ghost small">New code</button></div></div>
@@ -126,7 +149,7 @@ dialog .row{margin-top:18px;justify-content:flex-end}
       <div class="row lanrow"><button id="btnTrust" class="secondary" style="margin-top:10px">1 · Open phone to trust certificate</button><button id="btnLan" class="primary" style="margin-top:10px">2 · Connect</button></div>
       <p class="muted small">Step 1 opens <code>https://&lt;phone-ip&gt;:8765</code> in a new tab. Accept the browser warning (Advanced → Proceed), close that tab, then press Connect. Plain <code>ws://</code> is blocked by browsers on https pages (mixed content), so only wss phones work from the hosted site. Run this app from <code>http://localhost</code> to reach ws:// phones. Multi-touch / WASD layout needs the WebRTC path; Direct LAN is single-touch.</p>
     </div>
-    <p class="muted small foot">Network: phone and browser need internet access to STUN/signaling. Same Wi-Fi gives lowest latency; across the internet add a TURN server in Settings (expect higher latency).</p>
+    <p class="muted small foot"><span id="ver"></span> · Network: phone and browser need internet access to STUN/signaling. Same Wi-Fi gives lowest latency; across the internet add a TURN server in Settings (expect higher latency).</p>
   </section>
 </main>
 
@@ -137,7 +160,7 @@ dialog .row{margin-top:18px;justify-content:flex-end}
       <canvas id="dcanvas" hidden></canvas>
       <div id="vlayer" class="vlayer" hidden></div>
     </div>
-    <div id="connecting" class="connecting"><div class="spinner"></div><div id="connText">Waiting for phone…</div></div>
+    <div id="connecting" class="connecting" role="status" aria-live="polite"><div class="spinner"></div><div id="connText">Waiting for phone…</div><div class="connbtns"><button id="btnRetry" class="primary">Retry</button><button id="btnCancel" class="ghost">Cancel</button></div></div>
     
     <div id="vpad" class="vpad" hidden>
       <div class="stick" id="stickL"><i></i></div><div class="stick" id="stickR"><i></i></div>
@@ -2497,7 +2520,12 @@ var qrcode = function() {
 </script>
 <script>'use strict';
 /* RemotePlay web client. See ../PROTOCOL.md for the wire contract. */
+/* ---- Release constants (edit here) ---- */
+const APP_VERSION = '1.1.0';
+const APK_URL = 'https://gofile.io/d/G7bxMJH4'; // <- put the final APK download link here
+const WAIT_PHONE_MS = 60000, WAIT_APPROVE_MS = 90000, WAIT_MEDIA_MS = 25000;
 const $ = id => document.getElementById(id);
+const dbg = (...a) => { if (/[?&]debug\b/.test(location.search)) console.log('[RemotePlay]', ...a); };
 const store = {
   get(k, d) { try { const v = localStorage.getItem('rp.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('rp.' + k, JSON.stringify(v)); } catch {} },
@@ -2544,7 +2572,12 @@ const surface = () => (S.mode === 'lan' ? dcanvas : video);
 function toast(t, ms = 2200) { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('show'), ms); }
 function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id)); }
 function setMsg(t, err) { const m = $('pairMsg'); m.textContent = t || ''; m.classList.toggle('err', !!err); }
-function conn(t) { $('connText').textContent = t; }
+function conn(t) { const c = $('connecting'); c.classList.remove('failed'); $('connText').textContent = t; }
+/* Stop the spinner and show a clear failure with Retry / Cancel (never spin forever). */
+function connFail(t) { clearTimeout(S.waitT); clearTimeout(S.mediaT); const c = $('connecting'); c.classList.remove('hide'); c.classList.add('failed'); $('connText').textContent = t; }
+function armWait(ms, msg) { clearTimeout(S.waitT); S.waitT = setTimeout(() => { if (S.mode === 'rtc' && !S.dc) connFail(msg); }, ms); }
+function onPending() { if (S.mode === 'rtc' && !S.dc) { conn('Waiting for you to approve this connection on the phone…'); armWait(WAIT_APPROVE_MS, 'The phone did not approve in time. Tap Retry and accept on the phone.'); } }
+function onDenied() { if (S.mode === 'rtc') connFail('The phone declined this connection. Check the code, then tap Retry.'); }
 
 /* Native picture size: prefer phone-reported w/h, else the media element's dimensions. */
 function nativeSize() {
@@ -2814,6 +2847,7 @@ class Signal {
       this.onmsg({ type: 'peer-left' });
       return;
     }
+    if (m.type === 'pending' || m.type === 'denied') { this.onmsg({ type: m.type }); return; } // optional confirm step (see PROTOCOL.md)
     if (!this.gotPeer) { this.gotPeer = true; clearInterval(this.helloT); this.helloT = null; } // stop repeat pair; a pair >5s after the last one resets the phone
     if (m.type === 'pair') return;
     if (m.type === 'offer') {
@@ -2869,12 +2903,13 @@ function preferCodecs(tr) {
     return m.includes('h264') ? 0 : 3;
   };
   const sorted = all.slice().sort((a, b) => rank(a) - rank(b));
-  try { tr.setCodecPreferences(sorted); } catch (e) { console.warn('setCodecPreferences', e); }
+  try { tr.setCodecPreferences(sorted); } catch (e) { dbg('setCodecPreferences', e); }
 }
 function startRtc(code) {
   teardown(true);
   S.mode = 'rtc'; S.code = code; S.phone = {}; S.vw = 0; S.vh = 0; S.phoneRot = null;
   show('session'); $('connecting').classList.remove('hide'); conn(`Waiting for phone… enter code ${code} in the app`);
+  armWait(WAIT_PHONE_MS, "The phone never answered. Make sure the app is sharing and shows code " + code + ", then tap Retry. If this is a school or work network, the filter may be blocking it.");
   loadSavedRot();
   const pc = S.pc = new RTCPeerConnection({ iceServers: iceServers() });
   const pending = [];
@@ -2895,13 +2930,14 @@ function startRtc(code) {
     const hint = settings.turn
       ? 'A TURN server is set in Settings, but the connection still failed. The network may be blocking media, or the TURN URL may be wrong.'
       : 'This network may be blocking WebRTC media (UDP/STUN). If you have a TURN server, add it in Settings and reconnect.';
-    conn('Connection failed (ICE). ' + hint);
-    toast('Connection failed — a TURN server may be needed (Settings)');
+    connFail('Connected to the phone but video could not start. ' + hint);
   };
   pc.onconnectionstatechange = () => {
     const s = pc.connectionState; if (s === 'connecting') conn('Connecting…');
-    if (s === 'failed') iceFailed();
-    if (s === 'disconnected') toast('Connection unstable…');
+    if (s === 'failed' && !S.dc) iceFailed();
+    if (s === 'disconnected') { toast('Connection unstable…'); clearTimeout(S.discT); S.discT = setTimeout(() => { if (S.pc === pc && pc.connectionState !== 'connected') { if (S.dc) { endSession(); setMsg('Connection lost. Start sharing again on the phone and reconnect.', true); } else iceFailed(); } }, 10000); }
+    if (s === 'connected') clearTimeout(S.discT);
+    if (s === 'failed' && S.dc) { endSession(); setMsg('Connection lost. Start sharing again on the phone and reconnect.', true); }
   };
   pc.oniceconnectionstatechange = () => { if (pc.iceConnectionState === 'failed') iceFailed(); };
   S.sig = new Signal(code, async m => {
@@ -2909,6 +2945,7 @@ function startRtc(code) {
       if (m.type === 'offer') {
         const sdp = typeof m.sdp === 'string' ? { type: 'offer', sdp: m.sdp } : m.sdp;
         await pc.setRemoteDescription(sdp);
+        conn('Connecting…'); clearTimeout(S.waitT); clearTimeout(S.mediaT); S.mediaT = setTimeout(() => { if (S.pc === pc && !S.dc) iceFailed(); }, WAIT_MEDIA_MS);
         pc.getTransceivers().forEach(t => { if (t.receiver.track.kind === 'video') preferCodecs(t); });
         await pc.setLocalDescription(await pc.createAnswer());
         S.sig.send({ type: 'answer', sdp: pc.localDescription.sdp });
@@ -2916,8 +2953,10 @@ function startRtc(code) {
       } else if (m.type === 'ice' && m.candidate) {
         if (pc.remoteDescription) await pc.addIceCandidate(m.candidate).catch(() => {}); else pending.push(m.candidate);
       } else if (m.type === 'peer-left') { toast('Phone left'); }
+      else if (m.type === 'pending') onPending();
+      else if (m.type === 'denied') onDenied();
       else if (m.type === 'error') { toast('Signaling: ' + m.error); }
-    } catch (e) { console.error(e); toast('Negotiation error: ' + e.message); }
+    } catch (e) { dbg(e); connFail('Could not set up the connection (' + e.message + '). Tap Retry.'); }
   }, (st, info) => {
     if (S.dc) return;
     if (st === 'error') {
@@ -2933,14 +2972,16 @@ function startRtc(code) {
 function bindChannel(dc) {
   S.dc = dc;
   dc.onopen = () => {
-    $('connecting').classList.add('hide'); toast('Connected');
+    clearTimeout(S.waitT); clearTimeout(S.mediaT); clearTimeout(S.discT); $('connecting').classList.add('hide'); toast('Connected');
     applyProfile(S.profile, true); startLoops();
     S.sig && setTimeout(() => S.sig && S.sig.close(), 1000);
   };
-  dc.onclose = () => { if (S.mode === 'rtc') { toast('Phone disconnected'); endSession(); } };
+  dc.onclose = () => { if (S.mode === 'rtc' && S.dc === dc) { endSession(); setMsg('Phone disconnected. Start sharing again on the phone, then connect.', true); } };
   dc.onmessage = e => { if (typeof e.data !== 'string') return; let m; try { m = JSON.parse(e.data); } catch { return; } onPhoneMsg(m); };
 }
 function onPhoneMsg(m) {
+  if (m.t === 'pending') return onPending();
+  if (m.t === 'denied' || m.type === 'denied') { if (S.mode === 'rtc') { endSession(); setMsg('The phone declined this connection.', true); } return; }
   if (m.t === 'hello') {
     S.phone.name = m.name; S.phone.codecs = m.codecs; $('devName').textContent = m.name || 'Phone';
     applyPhoneSize(m);
@@ -3075,6 +3116,7 @@ function startLan(host, port, fp) {
 
 /* ---------------- Session lifecycle & controls ---------------- */
 function teardown(keepUi) {
+  clearTimeout(S.waitT); clearTimeout(S.mediaT); clearTimeout(S.discT);
   clearInterval(S.statsT); cancelAnimationFrame(S.raf);
   stopRec(); if (document.pointerLockElement) document.exitPointerLock();
   releaseAll();
@@ -3354,7 +3396,7 @@ function drawQr() {
   $('qrCode').textContent = hostCode.slice(0, 3) + ' ' + hostCode.slice(3);
   const u = new URL(location.href); u.search = ''; u.hash = ''; u.searchParams.set('code', hostCode);
   if (settings.sig === 'own' && settings.ws) u.searchParams.set('ws', settings.ws);
-  try { const q = qrcode(0, 'M'); q.addData(u.toString()); q.make(); $('qr').innerHTML = q.createSvgTag({ scalable: true, margin: 0 }); } catch (e) { $('qr').textContent = 'QR error'; console.error(e); }
+  try { const q = qrcode(0, 'M'); q.addData(u.toString()); q.make(); $('qr').innerHTML = q.createSvgTag({ scalable: true, margin: 0 }); } catch (e) { $('qr').textContent = 'QR error'; dbg(e); }
   $('qr').title = u.toString();
 }
 $('btnNewCode').onclick = () => { hostCode = randCode(); drawQr(); };
@@ -3415,7 +3457,7 @@ async function togglePip() {
       setupDocPip(win);
       return;
     } catch (e) {
-      console.warn('Document PiP failed, trying video PiP', e);
+      dbg('Document PiP failed, trying video PiP', e);
     }
   }
   const el = surface();
@@ -3424,7 +3466,7 @@ async function togglePip() {
       await startVideoPip();
       return;
     } catch (e) {
-      console.warn('video PiP failed', e);
+      dbg('video PiP failed', e);
       return toast('Could not open the pop-out window');
     }
   }
@@ -3508,6 +3550,7 @@ function closePip(quiet) {
 }
 
 /* session bar */
+$('btnRetry').onclick = () => { const c = S.code; if (c) go(c); }; $('btnCancel').onclick = endSession;
 $('bEnd').onclick = endSession; $('bShot').onclick = screenshot; $('bRec').onclick = toggleRec; $('bClip').onclick = sendClip; $('bAudio').onclick = toggleAudio;
 $('bFile').onclick = () => $('fileIn').click(); $('fileIn').onchange = e => e.target.files[0] && sendFile(e.target.files[0]);
 $('bFull').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('stage').requestFullscreen?.();
@@ -3529,11 +3572,16 @@ $('btnSettings').onclick = () => {
   $('sSig').value = settings.sig; $('sWs').value = settings.ws; $('sStun').value = settings.stun; $('sTurn').value = settings.turn; $('sTu').value = settings.tu; $('sTc').value = settings.tc; $('sCodec').value = settings.codec; $('dlg').showModal();
 };
 $('sSave').onclick = () => { Object.assign(settings, { sig: $('sSig').value, ws: $('sWs').value.trim(), stun: $('sStun').value.trim(), turn: $('sTurn').value.trim(), tu: $('sTu').value, tc: $('sTc').value, codec: $('sCodec').value }); store.set('settings', settings); badge(); drawQr(); };
+function initRelease() {
+  const v = $('ver'); if (v) v.textContent = 'v' + APP_VERSION;
+  document.querySelectorAll('[data-apk]').forEach(a => { a.href = APK_URL; a.rel = 'noopener'; });
+}
+initRelease();
 function badge() { $('sigBadge').textContent = settings.sig === 'own' ? 'Signaling: own server' : 'Signaling: public relay (ntfy)'; }
 badge(); drawQr(); renderDevices();
 // codecs info for debugging
 window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect };
 const pc = params.get('code');
-if (/^\d{6}$/.test(pc || '')) { boxes.forEach((b, i) => b.value = pc[i]); setTimeout(() => go(pc), 300); }
+if (/^\d{6}$/.test(pc || '')) { boxes.forEach((b, i) => b.value = pc[i]); setTimeout(() => go(pc), 300); try { history.replaceState(null, '', location.pathname); } catch {} }
 </script>
 </body></html>
