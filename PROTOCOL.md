@@ -84,17 +84,17 @@ Every control uses its own pointer id in `touch` messages: **joystick/tap `100+i
 
 ### 6b. Local/offline mode (page served by the phone) — contract for the APK
 The release page (`release/index.html`) is a single self-contained file with no network dependencies at load (no CDN fonts/scripts, relative paths only). Local mode is enabled when `?local=1` is in the URL, **or** the hostname is a private/loopback/link-local address, `localhost` or `*.local`. (`?local=0` forces it off. Hosted domains such as githack/github.io/Bunny are never private, and custom domains stay hosted unless `?local=1`.) In local mode:
-* signaling = own WebSocket server at **`wss://<location.host>/`** (`ws://` if the page is http; override with `?ws=`), path `/`, same origin as the page;
+* the phone serves the page over **plain HTTP on port 8765** (not HTTPS, not 8443). Typical URL: `http://<gateway-or-phone-IP>:8765/` (USB tethering: Chromebook Settings → Network → Ethernet → gateway IP);
+* signaling = own WebSocket on the **same host:port**, scheme from the page (`http` → `ws://`, `https` → `wss://`). The client tries path **`/ws` first, then falls back to `/`**. Override with `?ws=`;
 * **no STUN** (empty `iceServers`; host candidates only), **no ntfy** requests;
 * on open the page sends `{type:'pair', code, role:'web', bid, ua}` (`code` = the 6-digit code the user typed, or `?code=`). Reply expected: `{type:'paired'}` (and `peer-joined` when the phone side is ready); the phone then creates the offer and relays `offer`/`answer`/`ice` exactly as in 1b. The phone's own `{type:'pending'|'denied'}` messages (Allow/Deny approval) are handled when sent over the same socket;
 * settings made in local mode are not persisted.
-Serve the page over HTTPS (self-signed OK once the user accepts it) so the WebSocket can be `wss://`.
 
 ### 6c. Connection badge
 The page reads the selected ICE candidate pair via `getStats`: host+host → "Wired/LAN direct", srflx/prflx → "Direct", relay → "Relayed". Settings → "Local only ICE" drops the STUN server.
 
 ### 6d. Root options
-Phone `hello` may include `caps:{root:true, rootOpts:[{id,label,on}]}`. The web app then shows a 🔓 toolbar button with one toggle per option. Expected ids: `screenoff` (turn the real panel off), `injectinput` (root input injection, lower latency), `uinputpad` (virtual gamepad), `perf` (performance governor / no thermal throttle), `nodoze` (keep awake), `stayon`.
+Phone `hello` may include `caps:{root:true, rootOpts:[{id,label,on}]}`. The web app then shows a 🔓 toolbar button with one toggle per option. Expected ids (APK 1.3.0): `screenoff`, `input`, `gamepad`, `audio`, `noprompt`, `autosetup`, `refresh`, `perf`. The web app has friendly fallback labels if `label` is omitted. Older aliases (`injectinput`, `uinputpad`, `nodoze`, `stayon`) still get labels if seen.
 * web → phone (`input`): `{t:'root', id, on}`
 * phone → web: `{t:'root', id, on, ok, err?}` — the toggle stays disabled until this arrives; `ok:false` shows `err` and leaves the state off/unchanged.
 * Blackout: if `rootOpts` contains `screenoff`, the ⬛ button / B key sends `{t:'root', id:'screenoff', on}` instead of `{t:'blackout'}`. If no reply within 1.5 s, or `ok:false`, the web app falls back to `{t:'blackout', on}`. Phone-initiated `{t:'blackout', on}` still updates the button.
