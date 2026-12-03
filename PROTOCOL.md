@@ -21,6 +21,12 @@ Two transports are implemented in the web app. Pick with the Settings dialog or 
 * Messages are public to anyone who knows the topic; SDP/ICE are not secrets, but treat the code as the only access control. Use a fresh random code per session. ntfy.sh rate-limits anonymous publishers (burst ≈60 requests, then ~1/5 s), so don't spam.
 * Verified: real run against ntfy.sh with a 4.4 kB offer (2 chunks) → web answered (2 chunks).
 
+#### Optional confirm step (not required; APK 1.0.5 does not send these)
+Because the 6-digit code is guessable on a public ntfy topic, a later phone build may ask the user to approve each connection. The site already handles it:
+* After the web `pair`, the phone may publish `{from:'phone', type:'pending'}` (signaling) or send `{t:'pending'}` on the `input` channel → the site shows "Waiting for you to approve…" and extends its wait to 90 s.
+* `{from:'phone', type:'denied'}` (signaling) or `{t:'denied'}` / `{type:'denied'}` on the data channel → the site stops, shows "The phone declined this connection" with Retry, and never reconnects automatically.
+* No message is needed on approval: the phone just sends its `offer` as today. A phone that sends neither stays fully compatible.
+
 ### 1b. Own WebSocket signaling server (`/server`)
 JSON over one WebSocket, no auth:
 * `{type:'pair', code, role:'web'|'phone'}` → server replies `{type:'paired', code, peers}`; max 2 peers per code (`{type:'error',error:'room-full'|'bad-code'}`).

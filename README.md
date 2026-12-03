@@ -2,6 +2,24 @@
 
 Control and mirror an Android phone from any browser over WebRTC. This repo holds the **web app** (`/web`, static, no build step) and an optional **Node.js signaling server** (`/server`). The Android app is built separately; the wire contract is in [PROTOCOL.md](PROTOCOL.md).
 
+## Release and hosting (BunnyCDN)
+`python3 build-release.py` writes **`release/`** (minified single-file `index.html`, `favicon.svg`, `robots.txt`, `404.html`) and refreshes `web/standalone.html`. Edit `APP_VERSION` and `APK_URL` at the top of `web/app.js` (one constant for the app download link), then rebuild.
+
+### One-time Bunny setup
+1. bunny.net → **Storage → Add Storage Zone**: pick a name (e.g. `remoteplay-site`) and a main region. Open it → **FTP & API Access**: copy the **Password** (this is `BUNNY_STORAGE_KEY`) and note the hostname (`storage.bunnycdn.com`, or a regional one such as `ny.storage.bunnycdn.com` → `BUNNY_STORAGE_HOST`).
+2. **CDN → Add Pull Zone**: origin type **Storage Zone**, select the zone above, name it (gives `<name>.b-cdn.net`). Note the Pull Zone **ID** (number in the dashboard URL).
+3. Pull Zone → **General/Caching**: set *Cache Expiration Time* (CDN) to e.g. 5 minutes and *Browser Cache Expiration* to 5 minutes (index.html is the only page; everything is inlined, so there are no hashed assets). Optional **Edge Rule**: for `*/favicon.svg` set *Override Browser Cache Time* to 1 year. Pull Zone → **Error pages**/Storage: Bunny serves `404.html` from the zone root for missing files when "Custom 404" is enabled.
+4. Pull Zone → **Hostnames**: add your custom domain, create the CNAME it asks for, then **Enable Free SSL certificate** and turn on *Force SSL*.
+5. Account → **API**: copy your Account API key (`BUNNY_API_KEY`) for cache purging.
+
+### Deploy
+```bash
+export BUNNY_STORAGE_KEY=...  BUNNY_STORAGE_ZONE=remoteplay-site   # BUNNY_STORAGE_HOST=ny.storage.bunnycdn.com (optional)
+export BUNNY_API_KEY=...      BUNNY_PULLZONE_ID=123456            # for the cache purge
+python3 build-release.py && bash deploy-bunny.sh
+```
+The script PUTs each file to `https://<host>/<zone>/<path>` (index.html last) and then POSTs `https://api.bunny.net/pullzone/<id>/purgeCache`. Cache policy: `index.html` short (≈5 min) + purged on every deploy; `favicon.svg` long; `robots.txt` short. Bunny Storage cannot set per-file headers, so set these in the Pull Zone as above. Credentials are only read from the environment; none are stored in the repo.
+
 ## Run it
 ```bash
 # web only (any static host): 
@@ -27,4 +45,4 @@ Pairing + QR, fullscreen mirror, mouse→touch (drag = touch, right-click = Back
 * Browser support: Chrome/Edge best. H.265/AV1 decode only where `RTCRtpReceiver.getCapabilities` reports it; H.264 is the default.
 
 ## Limitations
-Latency figures are estimates. Real media/data-channel connectivity has not been tested end-to-end here (see test notes in the delivery message).
+Latency figures are estimates. Real media/data-channel connectivity needs a real phone; the ntfy signaling path is covered by `server/ntfy-fallback-e2e.js` (WebSocket blocked → HTTP poll fallback).
