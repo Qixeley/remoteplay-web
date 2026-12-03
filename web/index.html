@@ -49,6 +49,7 @@
         <li><b>Connect.</b> Enter the code above. On the phone, tap <b>Allow</b> (you have 30 seconds). Video and controls then go straight between your phone and this browser.</li>
       </ol>
       <p class="muted small" style="margin:10px 0 0"><b>Privacy:</b> the code is exchanged through the public <code>ntfy.sh</code> relay, so anyone who guesses it during pairing could try to connect — keep the app on the pairing screen only while you are connecting. Screen video, audio and controls are sent peer-to-peer over encrypted WebRTC and never touch our servers. This site stores nothing on a server; saved devices and settings stay in your browser (localStorage).</p>
+      <p class="muted small" style="margin:8px 0 0"><b>Shortcuts</b> (while connected; plain keys always go to the phone or the key mapper): <b>Alt+R</b> rotate view, <b>Alt+P</b> picture-in-picture, <b>Alt+M</b> phone sound, <b>Alt+B</b> blackout, <b>Alt+`</b> mouse look. Esc exits pointer lock or fullscreen.</p>
     </div>
     <div class="grid2">
       <div class="card"><h3>Scan to pair from your phone</h3><p class="muted small">The QR encodes this site and a fresh code. In the app, choose <b>Scan QR</b>.</p>
@@ -89,7 +90,7 @@
           <button type="button" data-orient="portrait">Portrait</button>
           <button type="button" data-orient="landscape">Landscape</button>
         </div>
-        <button id="bAudio" title="Phone sound (M)">🔇</button>
+        <button id="bAudio" title="Phone sound (Alt+M)">🔇</button>
         <input id="bVol" type="range" min="0" max="100" value="100" step="1" title="Volume" aria-label="Phone volume">
         <span class="media-btns" title="Phone media controls">
           <button type="button" id="bPrev" title="Previous">⏮</button>
@@ -108,16 +109,16 @@
         <button id="bClip" title="Send clipboard to phone">📋</button>
         <button id="bFile" title="Send file">📎</button>
         <button id="bEdit" title="Edit key-mapper layout (right-click: reset profile)">✏️</button>
-        <button id="bLock" title="Pointer-lock camera (` key)">🖱</button>
-        <button id="bRot" title="Rotate view (R)">↻ 0°</button>
-        <button id="bPip" class="pip-btn" title="Pop out picture-in-picture (P)">
+        <button id="bLock" title="Pointer-lock camera (Alt+`)">🖱</button>
+        <button id="bRot" title="Rotate view (Alt+R)">↻ 0°</button>
+        <button id="bPip" class="pip-btn" title="Pop out picture-in-picture (Alt+P)">
           <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="3" width="14" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8" y="7.5" width="6" height="4.5" rx="0.8" fill="currentColor"/></svg>
           Pop out
         </button>
         <span id="netBadge" class="net-badge" hidden></span>
         <button id="bLow" title="Low-latency mode">⚡</button>
         <button id="bRoot" title="Root options" hidden>🔓</button>
-        <button id="bBlack" title="Blackout phone screen (B)">⬛</button>
+        <button id="bBlack" title="Blackout phone screen (Alt+B)">⬛</button>
         <button id="bFull" title="Fullscreen">⛶</button>
         <button id="bEnd" class="danger" title="Disconnect">Disconnect</button>
       </div>

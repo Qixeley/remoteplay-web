@@ -1,7 +1,7 @@
 'use strict';
 /* RemotePlay web client. See ../PROTOCOL.md for the wire contract. */
 /* ---- Release constants (edit here) ---- */
-const APP_VERSION = '1.2.1';
+const APP_VERSION = '1.2.2';
 const APK_URL = 'https://gofile.io/d/IFkL9kBT'; // APK 1.3.0
 const WAIT_PHONE_MS = 60000, WAIT_APPROVE_MS = 35000, WAIT_MEDIA_MS = 25000;
 const $ = id => document.getElementById(id);
@@ -209,7 +209,7 @@ function applyRotation() {
   surf.style.height = (vh * sc) + 'px';
   surf.style.transform = rot ? 'rotate(' + rot + 'deg)' : 'none';
   const btn = $('bRot');
-  if (btn) { btn.textContent = '↻ ' + rot + '°'; btn.title = 'Rotate view (R) — ' + rot + '° clockwise (orientation ' + (S.orient || 'auto') + ' + manual). Does not change the stream.'; }
+  if (btn) { btn.textContent = '↻ ' + rot + '°'; btn.title = 'Rotate view (Alt+R) — ' + rot + '° clockwise (orientation ' + (S.orient || 'auto') + ' + manual). Does not change the stream.'; }
   positionLayer();
   if (S.pipWin && !S.pipWin.closed) sizePipWindow();
 }
@@ -273,7 +273,7 @@ function setBlackout(on, opts) {
   const btn = $('bBlack');
   if (btn) {
     btn.classList.toggle('on', S.blackout);
-    btn.title = S.blackout ? 'Phone screen is blacked out — click or press B to restore' : 'Blackout phone screen (B)';
+    btn.title = S.blackout ? 'Phone screen is blacked out — click or press Alt+B to restore' : 'Blackout phone screen (Alt+B)';
     btn.textContent = S.blackout ? '☀️' : '⬛';
   }
   if (!(opts && opts.fromPhone)) {
@@ -873,7 +873,7 @@ function applyAudio() {
     btn.classList.toggle('warn', S.audioAvailable === false);
     btn.title = S.audioAvailable === false
       ? 'Sound not available (allow Microphone on the phone, or this app blocks recording)'
-      : (on ? 'Mute phone sound (M)' : 'Unmute phone sound (M)');
+      : (on ? 'Mute phone sound (Alt+M)' : 'Unmute phone sound (Alt+M)');
   }
   const sl = $('bVol');
   if (sl && document.activeElement !== sl) sl.value = String(Math.round(vol * 100));
@@ -1019,24 +1019,31 @@ function releaseAll() {
   layout.controls.forEach(c => { if (c.type === 'tap' || c.type === 'mouse') tapUp(c); else if (c.type === 'joy') joyStop(c); else if (c.type === 'look') lookEnd(c); });
   if (mouseDown) { mouseDown = false; touch('up', 0, 0, mouseId); }
 }
+function inSiteField(el) {
+  if (!el) return false;
+  const t = (el.tagName || '').toUpperCase();
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(t)) return true;
+  if (el.isContentEditable) return true;
+  return !!(el.closest && el.closest('dialog,[contenteditable],[role="textbox"]'));
+}
+// Site shortcuts are Alt+key only (ChromeOS does not reserve Alt+R/P/M/B/`; Shift+Alt+M and Search+Alt+M are OS-level, which we don't use).
+const SITE_SHORTCUTS = { KeyR: cycleRot, KeyB: toggleBlackout, KeyP: togglePip, KeyM: toggleAudio, Backquote: toggleLock };
+const isSiteShortcut = e => e.altKey && !e.ctrlKey && !e.metaKey && !!SITE_SHORTCUTS[e.code];
 window.addEventListener('keydown', e => {
-  if (!S.mode || $('dlg').open || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if (inSiteField(e.target) || $('dlg').open) return;
   if (S.assign) { // "press a key" for a tap button
     e.preventDefault(); const c = S.assign; S.assign = null;
     if (e.code !== 'Escape') { if (!c.label || c.label === keyLabel(c.code)) c.label = keyLabel(e.code); c.code = e.code; saveMaps(); renderLayout(); }
     return inspect();
   }
-  if (S.edit && S.sel && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); return delSel(); }
+  if (S.edit && S.sel && (e.key === 'Delete' || e.key === 'Backspace') && !e.altKey) { e.preventDefault(); return delSel(); }
   if (['F5', 'F11', 'F12'].includes(e.key) || (e.ctrlKey && e.shiftKey && /^[IJC]$/i.test(e.key))) return;
-  if (e.key === '`') { e.preventDefault(); return toggleLock(); }
-  const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
-  if (e.code === 'KeyR' && plain && !(gaming() && !S.edit)) { e.preventDefault(); return cycleRot(); }
-  if (e.code === 'KeyB' && plain && !isMapped('KeyB')) { e.preventDefault(); return toggleBlackout(); }
-  if (e.code === 'KeyP' && plain && !gaming()) { e.preventDefault(); return togglePip(); }
-  if (e.code === 'KeyM' && plain && !gaming()) { e.preventDefault(); return toggleAudio(); }
+  if (!S.mode) return;
+  if (isSiteShortcut(e)) { e.preventDefault(); if (!e.repeat) SITE_SHORTCUTS[e.code](); return; }
   if (S.edit) return;
+  if (e.key === 'Escape') return; // browser exits pointer lock / fullscreen
   e.preventDefault();
-  if (gaming() && !e.metaKey) {
+  if (gaming() && !e.metaKey && !e.altKey) {
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { shift = true; if (!isMapped(e.code)) return; }
     if (isMapped(e.code)) {
       const t = layout.controls.find(c => c.type === 'tap' && c.code === e.code);
@@ -1045,12 +1052,12 @@ window.addEventListener('keydown', e => {
       return;
     }
   }
-  if (e.code === 'Escape' && !gaming()) { keyMsg('down', 'BrowserBack', 'GoBack'); keyMsg('up', 'BrowserBack', 'GoBack'); return; }
   if (S.profile === 'productivity' && e.ctrlKey && e.key.toLowerCase() === 'v') { sendClip(); return; }
   sendInput({ t: 'key', a: 'down', code: e.code, key: e.key, ctrl: e.ctrlKey || undefined });
 });
 window.addEventListener('keyup', e => {
-  if (!S.mode || $('dlg').open || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if (!S.mode || inSiteField(e.target) || $('dlg').open) return;
+  if (isSiteShortcut(e) || e.key === 'Escape') return;
   if (S.edit) return; e.preventDefault();
   if (gaming()) {
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { shift = false; if (!isMapped(e.code)) return; }
@@ -1178,7 +1185,7 @@ function inspect() {
   if (c.type === 'look') {
     const r = document.createElement('input'); r.type = 'range'; r.min = .2; r.max = 4; r.step = .1; r.value = c.sens; r.oninput = () => { c.sens = +r.value; saveMaps(); sv.textContent = (+r.value).toFixed(1) + '×'; };
     const sv = document.createElement('span'); sv.textContent = (+c.sens).toFixed(1) + '×'; const l = document.createElement('label'); l.append('Sensitivity ', r, sv); row(l);
-    row(btn('Click 🖱 (or `) in-game to lock the mouse; Esc releases', () => {}));
+    row(btn('Click 🖱 (or Alt+`) in-game to lock the mouse; Esc releases', () => {}));
     box.lastChild.firstChild.disabled = true;
   }
 }
@@ -1499,6 +1506,6 @@ initRelease();
 function badge() { $('sigBadge').textContent = LOCAL_MODE ? 'Local mode: signaling via this phone, no internet needed' : settings.sig === 'own' ? 'Signaling: own server' : 'Signaling: public relay (ntfy)'; }
 badge(); drawQr(); renderDevices();
 // codecs info for debugging
-if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect, get layout() { return layout; }, maps, lookMove, releaseAll, setRootCaps, onPhoneMsg, hasRoot, rootSet, useProfile, PRESETS, connType, Signal, LOCAL_MODE, iceServers };
+if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect, get layout() { return layout; }, maps, lookMove, releaseAll, setRootCaps, onPhoneMsg, hasRoot, rootSet, useProfile, PRESETS, connType, Signal, LOCAL_MODE, iceServers, inSiteField, SITE_SHORTCUTS };
 const pc = params.get('code');
 if (/^\d{6}$/.test(pc || '')) { boxes.forEach((b, i) => b.value = pc[i]); setTimeout(() => go(pc), 300); try { history.replaceState(null, '', location.pathname); } catch {} }
