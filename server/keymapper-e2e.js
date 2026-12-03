@@ -107,6 +107,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
       pause: by('tap', 'Pause'),
       phone: by('tap', 'Phone'),
       enter: by('tap', 'Enter'),
+      padToTouch: !!p.padToTouch,
+      defaultOff: !rp.sanitizeProfile(rp.PRESETS.Default()).padToTouch,
     };
   });
   const near = (a, b, e = 0.002) => Math.abs(a - b) <= e;
@@ -124,6 +126,10 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(gta.pause && gta.pause.code === 'KeyP' && near(gta.pause.x, 0.5) && near(gta.pause.y, 0.074), 'GTA Pause P');
   ok(gta.phone && gta.phone.code === 'ArrowUp' && near(gta.phone.x, 0.938) && near(gta.phone.y, 0.188), 'GTA Phone Up');
   ok(gta.enter && gta.enter.code === 'KeyF' && near(gta.enter.x, 0.930) && near(gta.enter.y, 0.389), 'GTA Enter F');
+  ok(gta.padToTouch && gta.defaultOff, 'GTA padToTouch defaults on; Default preset is off');
+  ok(gta.sprint.pad === 0 && gta.enter.pad === 1 && gta.attack.pad === 2 && gta.phone.pad === 3, 'GTA A/B/X/Y pad buttons');
+  ok(gta.aim.pad === 7 && gta.weapons.pad === 4 && gta.reload.pad === 5 && gta.crouch.pad === 11, 'GTA RT/LB/RB/R3 pad buttons');
+  ok(gta.view.pad === 8 && gta.pause.pad === 9, 'GTA Back/Start pad buttons');
 
   // floating GTA stick: down at centre, ramp, Shift/Space share the sprint pointer, all-keys-up
   const ginfo = await page.evaluate(() => window.__rp.layout.controls.map(c => ({ type: c.type, label: c.label, id: c.id, x: c.x, y: c.y, r: c.r, floating: !!c.floating })));
@@ -149,6 +155,106 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   ok(m.some(x => x.id === GSID && x.a === 'up'), 'GTA all sprint keys up → pointer up');
   await page.keyboard.up('KeyW'); await frames(4); m = await take();
   ok(m.some(x => x.id === GJID && x.a === 'up'), 'GTA all WASD up → joystick pointer up');
+
+  // Mocked standard gamepad → touch (no raw pad messages)
+  await page.evaluate(() => {
+    const buttons = Array.from({ length: 17 }, () => ({ value: 0, pressed: false }));
+    window.__gp = { id: 'mock-pad', index: 0, connected: true, mapping: 'standard', buttons, axes: [0, 0, 0, 0] };
+    window.__setPad = {
+      setBtn(i, on) { buttons[i].value = on ? 1 : 0; buttons[i].pressed = !!on; },
+      setAxes(x0, y0, x1, y1) { window.__gp.axes = [x0, y0, x1, y1]; },
+    };
+    navigator.getGamepads = () => [window.__gp];
+  });
+  const pids = await page.evaluate(() => {
+    const cs = window.__rp.layout.controls;
+    const i = lab => cs.findIndex(c => c.label === lab);
+    return {
+      joy: 100 + cs.findIndex(c => c.type === 'joy'),
+      look: 200 + cs.findIndex(c => c.type === 'look'),
+      sprint: 100 + i('Sprint'),
+      attack: 300 + i('Attack'),
+      aim: 300 + i('Aim'),
+      lookAx: cs.find(c => c.type === 'look').ax,
+      lookAy: cs.find(c => c.type === 'look').ay,
+      joyX: cs.find(c => c.type === 'joy').x,
+      joyY: cs.find(c => c.type === 'joy').y,
+      stick: window.__rp.deadStick(0.8, 0, 0.15),
+    };
+  });
+  await page.evaluate(() => { window.__rp.releaseAll(); window.__log.length = 0; window.__setPad.setAxes(0.8, 0, 0, 0); });
+  await frames(4);
+  m = await take(); jm = m.filter(x => x.id === pids.joy);
+  ok(jm[0] && jm[0].a === 'down' && near(jm[0].x, pids.joyX, 0.002) && near(jm[0].y, pids.joyY, 0.002), 'pad LS: down at joystick centre');
+  ok(jm.some(x => x.a === 'move' && x.ch === 'input' && x.x > pids.joyX), 'pad LS: first move ramped on input');
+  ok(!m.some(x => x.t === 'pad'), 'padToTouch: no raw pad message while stick moves');
+  await frames(8); m = await take();
+  const ls = m.filter(x => x.id === pids.joy && x.a === 'move').pop();
+  const expectX = pids.joyX + pids.stick.x * 0.09; // floating r is fraction of width
+  ok(ls && near(ls.x, expectX, 0.02) && near(ls.y, pids.joyY, 0.02),
+    'pad LS: analog offset ≈ stick*radius (got ' + JSON.stringify(ls) + ', want x=' + expectX.toFixed(3) + ')');
+
+  await page.evaluate(() => { window.__rp.releaseAll(); window.__log.length = 0; window.__setPad.setAxes(0.10, 0, 0, 0); });
+  await frames(6); m = await take();
+  ok(!m.some(x => x.id === pids.joy && x.a === 'down'), 'pad LS deadzone 0.10 does not plant the joystick');
+
+  await page.evaluate(() => { window.__rp.releaseAll(); window.__log.length = 0; window.__setPad.setAxes(0, 0, 0.6, 0); });
+  await frames(4); m = await take();
+  const cam = m.filter(x => x.id === pids.look);
+  ok(cam[0] && cam[0].a === 'down' && near(cam[0].x, pids.lookAx, 0.002) && near(cam[0].y, pids.lookAy, 0.002), 'pad RS: look down at anchor');
+  ok(cam.some(x => x.a === 'move' && x.x > pids.lookAx), 'pad RS: velocity look moves right');
+
+  await page.evaluate(() => {
+    window.__log.length = 0;
+    window.__setPad.setAxes(0, 0, 1, 0);
+    for (let i = 0; i < 120; i++) window.__rp.pollPad();
+  });
+  m = await take();
+  ok(m.some(x => x.id === pids.look && x.a === 'up'), 'pad RS: look lifts near the region edge');
+  // Re-apply a modest right-stick after the APK-style 30 ms lift gap so the
+  // re-press happens at the anchor instead of immediately flying off-region.
+  await page.evaluate(() => { window.__setPad.setAxes(0, 0, 0.25, 0); window.__log.length = 0; });
+  await new Promise(r => setTimeout(r, 80));
+  await frames(4); m = await take();
+  ok(m.some(x => x.id === pids.look && x.a === 'down' && near(x.x, pids.lookAx, 0.02)),
+    'pad RS: look re-centers at anchor after edge: ' + JSON.stringify(m.filter(x => x.id === pids.look)));
+
+  await page.evaluate(() => { window.__rp.releaseAll(); window.__setPad.setAxes(0, 0, 0, 0); window.__log.length = 0; window.__setPad.setBtn(0, true); });
+  await frames(3); m = await take();
+  ok(m.some(x => x.id === pids.sprint && x.a === 'down' && near(x.x, 0.826, 0.01) && near(x.y, 0.863, 0.01)), 'pad A: sprint/jump down');
+  await page.evaluate(() => { window.__log.length = 0; window.__setPad.setBtn(0, false); window.__setPad.setBtn(2, true); window.__setPad.setBtn(7, true); });
+  await frames(3); m = await take();
+  ok(m.some(x => x.id === pids.sprint && x.a === 'up'), 'pad A release: sprint up');
+  ok(m.some(x => x.id === pids.attack && x.a === 'down'), 'pad X: punch/attack down');
+  ok(m.some(x => x.id === pids.aim && x.a === 'down'), 'pad RT: aim down');
+  const rawWhile = await page.evaluate(() => window.__log.filter(x => x.t === 'pad').length);
+  ok(rawWhile === 0, 'padToTouch: no raw pad messages from button presses');
+
+  // press-to-bind: assign LT (6) onto Sprint
+  const bound = await page.evaluate(() => {
+    const rp = window.__rp;
+    const sprint = rp.layout.controls.find(c => c.label === 'Sprint');
+    rp.S.assignPad = sprint;
+    rp.S.assignPadIgnore = new Set();
+    window.__setPad.setBtn(2, false); window.__setPad.setBtn(7, false);
+    window.__setPad.setBtn(6, true);
+    rp.pollPad();
+    return sprint.pad;
+  });
+  ok(bound === 6, 'press-to-bind assigns LT (6) to Sprint: ' + bound);
+  await page.evaluate(() => { window.__setPad.setBtn(6, false); const s = window.__rp.layout.controls.find(c => c.label === 'Sprint'); s.pad = 0; });
+
+  // toggle off → raw pad messages resume
+  const raw = await page.evaluate(() => {
+    const rp = window.__rp;
+    rp.releaseAll();
+    rp.layout.padToTouch = false;
+    window.__log.length = 0;
+    window.__setPad.setAxes(0.2, 0, 0, 0);
+    rp.pollPad();
+    return window.__log.filter(x => x.t === 'pad');
+  });
+  ok(raw.length === 1 && Array.isArray(raw[0].buttons) && raw[0].axes[0] === 0.2, 'padToTouch off sends raw {t:pad}: ' + JSON.stringify(raw[0] && { axes: raw[0].axes, n: raw[0].buttons && raw[0].buttons.length }));
 
   // root caps + screenoff
   const root = await page.evaluate(() => {
