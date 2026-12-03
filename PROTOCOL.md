@@ -1,0 +1,57 @@
+# RemotePlay protocol (contract between the web app and the Android app)
+
+Roles: the **phone creates the WebRTC offer**, the **web app answers**. The 6-digit code is the room id. After connect, a WebRTC data channel named **`input`** (created by the phone) carries all control JSON.
+
+## 1. Signaling
+
+Two transports are implemented in the web app. Pick with the Settings dialog or URL (`?ws=wss://host` forces own server).
+
+### 1a. DEFAULT (hosted site): public relay via ntfy.sh — no server to run
+
+* Topic: `rplay-<code>` on `https://ntfy.sh` (e.g. `rplay-123456`).
+* **Subscribe**: WebSocket `wss://ntfy.sh/<topic>/ws`. ntfy frames are JSON; use frames with `"event":"message"`, the payload is the string in `"message"` (itself JSON, below). Ignore `open`/`keepalive` frames.
+* **Publish**: HTTP `POST https://ntfy.sh/<topic>` with body = the JSON string (Content-Type text/plain is fine).
+* Envelope: `{"from":"phone"|"web", "type":"pair"|"offer"|"answer"|"ice"|"bye", ...}`. **Ignore messages whose `from` is yourself.**
+  * `{from, type:'pair', role}` – hello. The web app publishes it immediately and **every 3 s until it has seen the phone**. The phone should, on receiving a web `pair`, create the offer (and may also publish its own `pair` so a waiting web page knows it is there; the web app sets "peer seen" when it receives any phone `pair` or `offer`).
+  * `{from:'phone', type:'offer', sdp}` – SDP string (type "offer").
+  * `{from:'web', type:'answer', sdp}` – SDP string (type "answer").
+  * `{from, type:'ice', candidate:{candidate, sdpMid, sdpMLineIndex}}` – trickle ICE, both directions.
+  * `{from:'phone', type:'bye'}` – optional.
+* **Chunking**: ntfy limits a message to 4096 bytes. Any `sdp` longer than **2800 chars** is sent as `n` messages `{from, type, cid, i, n, sdp:<slice>}` with `cid` a random id, `i` = 0-based index, `n` = total; slices are `sdp.substring(i*2800,(i+1)*2800)`; the receiver joins them in index order. Unchunked messages simply have no `n`/`cid`.
+* Messages are public to anyone who knows the topic; SDP/ICE are not secrets, but treat the code as the only access control. Use a fresh random code per session. ntfy.sh rate-limits anonymous publishers (burst ≈60 requests, then ~1/5 s), so don't spam.
+* Verified: real run against ntfy.sh with a 4.4 kB offer (2 chunks) → web answered (2 chunks).
+
+### 1b. Own WebSocket signaling server (`/server`)
+JSON over one WebSocket, no auth:
+* `{type:'pair', code, role:'web'|'phone'}` → server replies `{type:'paired', code, peers}`; max 2 peers per code (`{type:'error',error:'room-full'|'bad-code'}`).
+* When the second peer joins, **both** receive `{type:'peer-joined'}`. The phone creates the offer on `peer-joined`.
+* `{type:'offer', sdp}`, `{type:'answer', sdp}`, `{type:'ice', candidate}` are relayed verbatim to the other peer. `{type:'peer-left'}` is sent when the other side disconnects.
+
+### 1c. Not used: PeerJS cloud broker
+Tried `wss://0.peerjs.com/peerjs?key=peerjs`; both ids registered (`OPEN`) but OFFER/CANDIDATE messages were never relayed between them in our tests (5/5 attempts), so it was dropped.
+
+## 2. ICE
+`stun:stun.l.google.com:19302`. The web app accepts a TURN url/username/credential in Settings (the phone needs the same TURN in its config for internet play). WebRTC DTLS-SRTP encrypts media and the data channel end-to-end.
+
+## 3. Media
+Phone sends one video track (H.264 default; the web app calls `setCodecPreferences` putting H.264 first, or AV1/H.265 first when "Best available" is selected and `RTCRtpReceiver.getCapabilities` lists them) and optionally an audio track (Opus).
+
+## 4. Data channel `input` (JSON text frames)
+
+Phone → web:
+* `{t:'hello', name, codecs:[...]}` — send on open.
+* `{t:'stats', fps, bitrate, tempC, battery}` — ~every 1–2 s. `tempC` ≥ 42 shows a heat warning.
+* optional: `{t:'clip', text}` (phone clipboard → web), file transfer below.
+
+Web → phone:
+* `{t:'touch', a:'down'|'move'|'up', x, y, id}` — x,y normalized 0..1 of the video picture; `id` = pointer id (multi-touch). Ids used: `0` mouse, `50` wheel-scroll gesture, `100` virtual joystick, `101…` on-screen buttons (index in layout), `200` camera look. **Inject each id as a separate pointer/stroke.**
+* `{t:'key', a:'down'|'up', code, key}` — DOM KeyboardEvent `code`/`key` (optional `ctrl:true`). Special codes: `BrowserBack` (right-click / Esc in non-gaming profiles) = Android **Back**; `BrowserHome` (middle-click) = **Home**.
+* `{t:'pad', buttons:[...], axes:[...]}` — W3C "standard" Gamepad layout (17 buttons 0..1, 4 axes −1..1), sent on change.
+* `{t:'quality', preset:'quality'|'balanced'|'performance'|'gaming', fps, bitrate, width}` — bitrate in bit/s, `width` = target **short edge** in pixels (720/1080/1440). Sent on connect and whenever the user changes it.
+* `{t:'clip', text}` — clipboard text from the web → phone.
+* File transfer (optional, either direction): `{t:'file', id, name, size, mime}`, then `{t:'filechunk', id, i, data:<base64, ≤12000 raw bytes>}`…, then `{t:'fileend', id}`.
+
+Gaming profile note: with the default layout, W/A/S/D are **not** sent as `key`; they are converted into touch id 100 moving from the joystick centre (default 0.14,0.70; radius 0.11·height), Shift = full deflection (otherwise 60 %), Space/E/F/R/Q hold touch ids 101–105 at the on-screen button positions, and mouse drag on the right half (x>0.5) is touch id 200 (or pointer-lock mouse-look, toggled with the \` key). All positions are editable in the ✏️ layout editor and saved in localStorage; the phone just injects the touches.
+
+## 5. Direct LAN mode (RemotePhone-style apps, `wss://<ip>:8765`)
+Implemented per https://github.com/dpk404/remote-phone PROTOCOL.md: binary frames (9-byte header: type, ms timestamp, size; 0x00 SPS/PPS, 0x01 key, 0x02 delta, 0x11 PCM), JSON `hello/info/approval/challenge/auth/touch/key/text/scroll/toggle_audio/request_keyframe`, WebCodecs H.264 decode. The browser must trust the phone's self-signed certificate once by opening `https://<ip>:8765` (the UI has a button for it). Single-touch only; no WASD layout/gamepad over this path.
