@@ -86,12 +86,13 @@ class Signal {
       // Public pub/sub relay (ntfy.sh): topic = rplay-<code>. Every message is a JSON object {from, type, ...}.
       this.base = (settings.ntfy || 'https://ntfy.sh').replace(/\/$/, ''); this.topic = 'rplay-' + this.code; this.gotPeer = false;
       this.ws = new WebSocket(this.base.replace(/^http/, 'ws') + '/' + this.topic + '/ws');
-      this.ws.onopen = () => { this.onstate('open'); this.hello(); this.helloT = setInterval(() => !this.gotPeer && this.hello(), 3000); };
+      this.ws.onopen = () => { this.onstate('open'); this.hello(); this.helloT = setInterval(() => !this.gotPeer && this.hello(), 15000); };
       this.ws.onmessage = e => {
         let env; try { env = JSON.parse(e.data); } catch { return; }
         if (env.event !== 'message') return; let m; try { m = JSON.parse(env.message); } catch { return; }
         if (!m || m.from !== 'phone') return;
-        if (m.type === 'pair') { this.gotPeer = true; }
+        this.gotPeer = true; // any phone message: stop re-sending 'pair' (a repeat pair after 5 s resets the phone)
+        if (m.type === 'pair') { /* peer seen */ }
         else if (m.type === 'offer') {
           this.gotPeer = true; this.parts = this.parts || {};
           if (m.n > 1) { const p = this.parts[m.cid] = this.parts[m.cid] || []; p[m.i] = m.sdp; if (p.filter(Boolean).length < m.n) return; delete this.parts[m.cid]; this.onmsg({ type: 'offer', sdp: p.join('') }); }
@@ -553,7 +554,7 @@ const boxes = [...$('codeBoxes').querySelectorAll('input')];
 boxes.forEach((b, i) => {
   b.addEventListener('input', () => { b.value = b.value.replace(/\D/g, '').slice(-1); if (b.value && boxes[i + 1]) boxes[i + 1].focus(); if (getCode().length === 6) go(getCode()); });
   b.addEventListener('keydown', e => { if (e.key === 'Backspace' && !b.value && boxes[i - 1]) boxes[i - 1].focus(); if (e.key === 'Enter') $('btnConnect').click(); });
-  b.addEventListener('paste', e => { const t = (e.clipboardData.getData('text') || '').replace(/\D/g, '').slice(0, 6); if (!t) return; e.preventDefault(); t.split('').forEach((c, j) => boxes[j].value = c); boxes[Math.min(5, t.length)].focus(); if (t.length === 6) go(t); });
+  b.addEventListener('paste', e => { const raw = e.clipboardData.getData('text') || ''; if (raw.trim().startsWith('{')) { try { const j = JSON.parse(raw); if (/^\d{6}$/.test(j.code || '')) { e.preventDefault(); if (j.server) { settings.ntfy = j.server; settings.sig = 'ntfy'; } go(j.code); return; } } catch {} } const t = (e.clipboardData.getData('text') || '').replace(/\D/g, '').slice(0, 6); if (!t) return; e.preventDefault(); t.split('').forEach((c, j) => boxes[j].value = c); boxes[Math.min(5, t.length)].focus(); if (t.length === 6) go(t); });
 });
 const getCode = () => boxes.map(b => b.value).join('');
 function go(code) { if (!/^\d{6}$/.test(code)) return setMsg('Enter all 6 digits', true); setMsg(''); S.profile = $('profileSel').value; startRtc(code); applyProfileUiOnly(); }

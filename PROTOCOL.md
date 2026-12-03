@@ -12,7 +12,7 @@ Two transports are implemented in the web app. Pick with the Settings dialog or 
 * **Subscribe**: WebSocket `wss://ntfy.sh/<topic>/ws`. ntfy frames are JSON; use frames with `"event":"message"`, the payload is the string in `"message"` (itself JSON, below). Ignore `open`/`keepalive` frames.
 * **Publish**: HTTP `POST https://ntfy.sh/<topic>` with body = the JSON string (Content-Type text/plain is fine).
 * Envelope: `{"from":"phone"|"web", "type":"pair"|"offer"|"answer"|"ice"|"bye", ...}`. **Ignore messages whose `from` is yourself.**
-  * `{from, type:'pair', role}` – hello. The web app publishes it immediately and **every 3 s until it has seen the phone**. The phone should, on receiving a web `pair`, create the offer (and may also publish its own `pair` so a waiting web page knows it is there; the web app sets "peer seen" when it receives any phone `pair` or `offer`).
+  * `{from, type:'pair', role}` – hello. The web app publishes it immediately and re-sends it **every 15 s until it has seen ANY phone message** (pair/offer/ice) — a repeat `pair` after >5 s resets a phone, so it is kept rare. The phone should, on receiving a web `pair`, create the offer (and may also publish its own `pair` so a waiting web page knows it is there; the web app sets "peer seen" when it receives any phone `pair` or `offer`).
   * `{from:'phone', type:'offer', sdp}` – SDP string (type "offer").
   * `{from:'web', type:'answer', sdp}` – SDP string (type "answer").
   * `{from, type:'ice', candidate:{candidate, sdpMid, sdpMLineIndex}}` – trickle ICE, both directions.
