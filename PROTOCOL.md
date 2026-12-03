@@ -101,4 +101,37 @@ Phone `hello` may include `caps:{root:true, rootOpts:[{id,label,on}]}`. The web 
 
 
 ### 6e. Site shortcuts (v1.2.2)
-While a session is connected, plain keys (no modifier) always go to the phone, or to the key mapper when a mapping exists. They never trigger site actions. Site shortcuts use **Alt+key** (ChromeOS does not reserve Alt+R/P/M/B/`): Alt+R rotate view, Alt+P picture-in-picture, Alt+M phone sound, Alt+B blackout, Alt+` mouse look. Esc is left to the browser (exit pointer lock / fullscreen) and is not stolen. Keys typed in site fields (code box, IP, settings) are ignored by both the phone path and the shortcuts.
+While a session is connected, plain keys (no modifier) always go to the phone, or to the key mapper when a mapping exists. They never trigger site actions. Site shortcuts use **Alt+key** (ChromeOS does not reserve Alt+R/P/M/B/`): Alt+R rotate view, Alt+P picture-in-picture, Alt+M phone sound, Alt+B blackout, Alt+` mouse look. Esc is left to the browser (exit pointer lock / fullscreen) and is not stolen. Keys typed in site fields (code box, IP, settings) are ignored by both the phone path and the shortcuts. **In Desktop mode (v1.3.0, §7)** the same shortcuts use **Ctrl+Alt+key** instead, so Alt+letter reaches the desktop.
+
+## 7. Desktop mode (v1.3.0) — DeX / Android desktop virtual display
+
+The phone (APK 1.4.0+) may create a virtual 1080p display with root and start Samsung DeX or Android desktop mode on it, then stream that display instead of the phone's own screen.
+
+### 7a. Capability and mode switch
+* Phone `hello` may include `caps.desktop:true`. The web app shows a **Desktop** toolbar toggle only then. `?desktop=1` force-shows the toggle for testing even if the phone did not advertise the cap.
+* If `caps.desktop` is absent and `?desktop=1` is not set, the toggle is hidden and the web app never sends `display` or `mouse` messages.
+* web → phone (`input`): `{t:'display', mode:'desktop'|'phone', w:1920, h:1080}`. `w`/`h` are the requested virtual-display size (1080p 16:9 by default).
+* phone → web (`input`): `{t:'display', mode, ok, err?, w?, h?}`. `mode` is the mode now in effect. On `ok:false` the site shows `err` as a toast and reverts the toggle (stays in the previous mode). On success the site uses any returned `w`/`h` as the stream size. If no reply arrives within ~2 s, the toggle is re-enabled and reverted with a "no reply" toast.
+
+### 7b. Mouse (`t:'mouse'`)
+Used only while Desktop mode is on (after a successful `display` with `mode:'desktop'`). Coordinates `x`,`y` are normalized **0..1 of the visible video picture** (object-fit contain letterboxing is excluded; values are clamped).
+* `{t:'mouse', a:'move', x, y}` — pointer motion, **including hover** (no buttons held). Sent on **`input-fast`** when that channel is open (else `input`). At most **one move per animation frame**.
+* `{t:'mouse', a:'down'|'up', b:0|1|2, x, y}` — button press/release on **`input`**. `b`: 0 left, 1 middle, 2 right (DOM `MouseEvent.button`). Right-click is a real mouse button, not Android Back.
+* `{t:'mouse', a:'wheel', dx, dy, x, y}` — on **`input`**. `dx`/`dy` are wheel deltas in **lines** (DOM `deltaMode===1` as-is; pixel mode `deltaMode===0` is divided by 16; page mode `deltaMode===2` is multiplied by 16).
+* While the pointer is locked, motion is relative instead of absolute: `{t:'mouse', a:'rel', dx, dy}` on **`input-fast`**, at most one per frame. `dx`/`dy` are CSS pixels accumulated since the last sent event (DOM `movementX`/`movementY`). Button and wheel events still include the last known `x`,`y`.
+
+The site does not send `touch` messages for the cursor while Desktop mode is on.
+
+### 7c. Keyboard
+Existing `{t:'key', a:'down'|'up', code, key}` messages, but in Desktop mode the site also forwards modifier combos: `ctrl`, `alt`, `shift`, and `meta` booleans are included on every key message (true or false). Alt+Tab and Meta (and Esc, once captured) are forwarded when the browser delivers them.
+
+In fullscreen Desktop mode the site calls `navigator.keyboard.lock(['Escape','Tab','MetaLeft','MetaRight','AltLeft','AltRight','ControlLeft','ControlRight'])` when the Keyboard Lock API is available, so Alt+Tab / Esc / Meta can be sent to the desktop. The site unlocks those keys when leaving fullscreen or Desktop mode. Esc is still left to the browser when Keyboard Lock is not active (exit pointer lock / fullscreen).
+
+Site shortcuts in Desktop mode are **Ctrl+Alt+key** (not Alt+key): Ctrl+Alt+R rotate, Ctrl+Alt+P PiP, Ctrl+Alt+M sound, Ctrl+Alt+B blackout, Ctrl+Alt+` pointer lock. Alt+letter always goes to the phone.
+
+### 7d. Site UI while Desktop mode is on
+* The Gaming key-mapper overlay is hidden (and the ✏️ editor is not available).
+* The local cursor is hidden over the video by default (the phone draws its own); a toolbar option shows the local cursor.
+* `contextmenu` is prevented on the video (right-click goes to the phone).
+* The session uses a landscape layout; the video is shown with `object-fit: contain` in a 16:9 stage.
+* All held mouse buttons and keys are released (`up` for each) on `blur`, `visibilitychange` (hidden), and when switching display mode or ending the session.

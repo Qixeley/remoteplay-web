@@ -129,3 +129,8 @@ dialog .row{margin-top:18px;justify-content:flex-end}
 .net-badge{font-size:11px;padding:3px 8px;border-radius:99px;background:#ffffff1c;white-space:nowrap}
 .net-badge[data-t=lan]{background:#1f7a3a}.net-badge[data-t=direct]{background:#1d5fa8}.net-badge[data-t=relay]{background:#a8641d}
 .usbhelp{margin-top:12px;padding:10px 14px}.usbhelp summary{cursor:pointer}
+
+/* 1.3.0 Desktop mode: 16:9 contain, hidden local cursor (phone draws its own) */
+.stage.desk #surf #video,.stage.desk #surf #dcanvas{object-fit:contain}
+.stage.desk #surf,.stage.desk #surf #video,.stage.desk #surf #dcanvas{cursor:none}
+.stage.desk.show-cursor #surf,.stage.desk.show-cursor #surf #video,.stage.desk.show-cursor #surf #dcanvas{cursor:default}

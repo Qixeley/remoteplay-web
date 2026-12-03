@@ -1,7 +1,7 @@
 'use strict';
 /* RemotePlay web client. See ../PROTOCOL.md for the wire contract. */
 /* ---- Release constants (edit here) ---- */
-const APP_VERSION = '1.2.2';
+const APP_VERSION = '1.3.0';
 const APK_URL = 'https://gofile.io/d/IFkL9kBT'; // APK 1.3.0
 const WAIT_PHONE_MS = 60000, WAIT_APPROVE_MS = 35000, WAIT_MEDIA_MS = 25000;
 const $ = id => document.getElementById(id);
@@ -16,6 +16,7 @@ const settings = Object.assign({ sig: 'ntfy', ntfy: 'https://ntfy.sh', ws: '', s
    → own WebSocket signaling on this origin, no STUN, no ntfy. Not persisted, so a later hosted visit is unaffected. */
 const isPrivateHost = h => /^(localhost|\[?::1\]?)$/i.test(h) || /\.local$/i.test(h) || /^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
 const LOCAL_MODE = location.protocol !== 'file:' && params.get('local') !== '0' && (params.get('local') === '1' || isPrivateHost(location.hostname));
+const FORCE_DESKTOP = params.get('desktop') === '1';
 if (LOCAL_MODE) { settings.sig = 'own'; settings.localOnly = true; if (!params.get('ws')) settings.ws = ''; }
 if (params.get('sig')) settings.sig = params.get('sig');
 if (params.get('ws')) { settings.ws = params.get('ws'); settings.sig = 'own'; }
@@ -132,6 +133,9 @@ const S = {
   rot: 0, vw: 0, vh: 0, phoneRot: null, blackout: false,
   orient: ['auto', 'portrait', 'landscape'].includes(store.get('orient', 'auto')) ? store.get('orient', 'auto') : 'auto',
   pipWin: null, pipFallback: null,
+  desktop: false, desktopWant: false, desktopCap: FORCE_DESKTOP, desktopPending: false,
+  showCursor: !!store.get('showCursor', false), prevOrient: null,
+  mouseBtns: new Set(), lastMouse: { x: 0.5, y: 0.5 }, pendingMouse: null, pendingRel: null,
 };
 const video = $('video'), dcanvas = $('dcanvas');
 const surface = () => (S.mode === 'lan' ? dcanvas : video);
@@ -147,9 +151,19 @@ function onDenied() { if (S.mode === 'rtc') connFail('The phone declined this co
 
 /* Native picture size: prefer phone-reported w/h, else the media element's dimensions. */
 function nativeSize() {
-  const vw = S.vw || (S.mode === 'lan' ? dcanvas.width : video.videoWidth) || 16;
-  const vh = S.vh || (S.mode === 'lan' ? dcanvas.height : video.videoHeight) || 9;
+  const vw = S.vw || (S.mode === 'lan' ? dcanvas.width : video.videoWidth) || (S.desktop ? 1920 : 16);
+  const vh = S.vh || (S.mode === 'lan' ? dcanvas.height : video.videoHeight) || (S.desktop ? 1080 : 9);
   return { vw, vh };
+}
+/* Visible picture box. In Desktop mode the video uses object-fit:contain, so exclude letterbox bars. */
+function pictureRect() {
+  if (!S.desktop) return contentRect();
+  const el = surface();
+  const r = el.getBoundingClientRect();
+  const { vw, vh } = nativeSize();
+  const scale = Math.min(r.width / (vw || 1), r.height / (vh || 1));
+  const w = (vw || 1) * scale, h = (vh || 1) * scale;
+  return { left: r.left + (r.width - w) / 2, top: r.top + (r.height - h) / 2, width: w, height: h };
 }
 /* Visual (axis-aligned) rect of the rotated picture on screen. */
 function contentRect() {
@@ -187,7 +201,7 @@ function effectiveRot() {
   return (baseOrientRot() + manual) % 360;
 }
 const norm = e => {
-  const r = contentRect();
+  const r = pictureRect();
   return visToPhone((e.clientX - r.left) / (r.width || 1), (e.clientY - r.top) / (r.height || 1));
 };
 function stageSize() {
@@ -209,7 +223,7 @@ function applyRotation() {
   surf.style.height = (vh * sc) + 'px';
   surf.style.transform = rot ? 'rotate(' + rot + 'deg)' : 'none';
   const btn = $('bRot');
-  if (btn) { btn.textContent = '↻ ' + rot + '°'; btn.title = 'Rotate view (Alt+R) — ' + rot + '° clockwise (orientation ' + (S.orient || 'auto') + ' + manual). Does not change the stream.'; }
+  if (btn) { btn.textContent = '↻ ' + rot + '°'; btn.title = 'Rotate view (' + shortcutHint() + 'R) — ' + rot + '° clockwise (orientation ' + (S.orient || 'auto') + ' + manual). Does not change the stream.'; }
   positionLayer();
   if (S.pipWin && !S.pipWin.closed) sizePipWindow();
 }
@@ -273,7 +287,7 @@ function setBlackout(on, opts) {
   const btn = $('bBlack');
   if (btn) {
     btn.classList.toggle('on', S.blackout);
-    btn.title = S.blackout ? 'Phone screen is blacked out — click or press Alt+B to restore' : 'Blackout phone screen (Alt+B)';
+    btn.title = S.blackout ? 'Phone screen is blacked out — click or press ' + shortcutHint() + 'B to restore' : 'Blackout phone screen (' + shortcutHint() + 'B)';
     btn.textContent = S.blackout ? '☀️' : '⬛';
   }
   if (!(opts && opts.fromPhone)) {
@@ -327,10 +341,107 @@ function onRootReply(m) {
 function setBlackoutUi(on) { S.blackout = !!on; const btn = $('bBlack'); btn.classList.toggle('on', S.blackout); btn.textContent = S.blackout ? '☀️' : '⬛'; }
 function toggleBlackout() { setBlackout(!S.blackout); }
 
+/* ---------------- Desktop mode (DeX / Android desktop virtual display) ---------------- */
+const shortcutHint = () => S.desktop ? 'Ctrl+Alt+' : 'Alt+';
+function refreshShortcutTitles() {
+  const a = shortcutHint();
+  const set = (id, t) => { const el = $(id); if (el) el.title = t; };
+  set('bAudio', 'Phone sound (' + a + 'M)');
+  set('bLock', 'Pointer-lock camera (' + a + '`)');
+  set('bPip', 'Pop out picture-in-picture (' + a + 'P)');
+  set('bBlack', S.blackout ? 'Phone screen is blacked out — click or press ' + a + 'B to restore' : 'Blackout phone screen (' + a + 'B)');
+}
+function showDesktopBtn() {
+  const b = $('bDesk');
+  if (b) b.hidden = !(S.desktopCap || FORCE_DESKTOP);
+  const c = $('bCursor');
+  if (c) { c.hidden = !S.desktop; c.classList.toggle('on', !!S.showCursor); }
+}
+function setDesktopCaps(caps) {
+  S.desktopCap = !!(caps && caps.desktop) || FORCE_DESKTOP;
+  showDesktopBtn();
+  if (!S.desktopCap && !FORCE_DESKTOP && (S.desktop || S.desktopWant)) applyDesktop(false, true);
+}
+function toggleDesktop() {
+  if (!(S.desktopCap || FORCE_DESKTOP)) return;
+  requestDesktop(!S.desktopWant);
+}
+function requestDesktop(on) {
+  if (!(S.desktopCap || FORCE_DESKTOP)) return;
+  S.desktopWant = !!on;
+  S.desktopPending = true;
+  const b = $('bDesk'); if (b) { b.classList.toggle('on', S.desktopWant); b.disabled = true; }
+  sendInput({ t: 'display', mode: S.desktopWant ? 'desktop' : 'phone', w: 1920, h: 1080 });
+  clearTimeout(S.deskT);
+  S.deskT = setTimeout(() => {
+    if (!S.desktopPending) return;
+    S.desktopPending = false;
+    if (b) b.disabled = false;
+    S.desktopWant = S.desktop;
+    if (b) b.classList.toggle('on', S.desktop);
+    toast('No reply from the phone for display mode');
+  }, 2000);
+}
+function onDisplayReply(m) {
+  clearTimeout(S.deskT); S.desktopPending = false;
+  const b = $('bDesk'); if (b) b.disabled = false;
+  if (m.ok === false) {
+    toast(m.err ? String(m.err) : 'Desktop mode failed', 4000);
+    S.desktopWant = S.desktop;
+    if (b) b.classList.toggle('on', S.desktop);
+    return;
+  }
+  if (m.w > 0 && m.h > 0) { S.vw = +m.w; S.vh = +m.h; }
+  applyDesktop(m.mode === 'desktop');
+}
+function applyDesktop(on, silent) {
+  on = !!on;
+  const prev = S.desktop;
+  if (prev !== on) releaseAll();
+  S.desktop = on; S.desktopWant = on;
+  if (on && !prev) {
+    S.prevOrient = S.orient;
+    setOrient('landscape', true);
+    if (S.edit) { S.edit = false; const mp = $('mapper'), e = $('bEdit'); if (mp) mp.hidden = true; if (e) e.classList.remove('on'); }
+  } else if (!on && prev && S.prevOrient) {
+    setOrient(S.prevOrient, true);
+    S.prevOrient = null;
+  }
+  refreshDesktopUi();
+  applyRotation();
+  renderLayout();
+  syncKeyboardLock();
+  if (!silent && prev !== on) toast(on ? 'Desktop mode' : 'Phone screen mode');
+}
+function refreshDesktopUi() {
+  const stage = $('stage');
+  if (stage) {
+    stage.classList.toggle('desk', !!S.desktop);
+    stage.classList.toggle('show-cursor', !!(S.desktop && S.showCursor));
+  }
+  const b = $('bDesk');
+  if (b) { b.classList.toggle('on', !!S.desktopWant); b.hidden = !(S.desktopCap || FORCE_DESKTOP); }
+  const ed = $('bEdit'); if (ed) ed.hidden = !!S.desktop;
+  if (S.desktop && $('mapper')) $('mapper').hidden = true;
+  showDesktopBtn();
+  refreshShortcutTitles();
+}
+function toggleLocalCursor() {
+  S.showCursor = !S.showCursor; store.set('showCursor', S.showCursor); refreshDesktopUi();
+}
+async function syncKeyboardLock() {
+  const k = navigator.keyboard;
+  if (!k) return;
+  try {
+    if (S.desktop && isFs() && k.lock) await k.lock(['Escape', 'Tab', 'MetaLeft', 'MetaRight', 'AltLeft', 'AltRight', 'ControlLeft', 'ControlRight']);
+    else if (k.unlock) k.unlock();
+  } catch {}
+}
+
 /* ---------------- Sending input ---------------- */
 function sendInput(o) {
   if (S.mode === 'rtc') {
-    const f = S.fast && S.fast.readyState === 'open' && ((o.t === 'touch' && o.a === 'move') || o.t === 'pad') ? S.fast : S.dc; // unordered/lossy channel for moves
+    const f = S.fast && S.fast.readyState === 'open' && ((o.t === 'touch' && o.a === 'move') || o.t === 'pad' || (o.t === 'mouse' && (o.a === 'move' || o.a === 'rel'))) ? S.fast : S.dc; // unordered/lossy channel for moves
     if (f && f.readyState === 'open') f.send(JSON.stringify(o));
   }
   else if (S.mode === 'lan' && S.lan) S.lan.sendInput(o);
@@ -636,6 +747,7 @@ function onPhoneMsg(m) {
     saveDevice({ kind: 'rtc', code: S.code, name: m.name || 'Android phone' });
     if (m.caps && m.caps.audio === false) setAudioAvailable(false);
     setRootCaps(m.caps);
+    setDesktopCaps(m.caps);
   } else if (m.t === 'stats') {
     Object.assign(S.phone, m);
     applyPhoneSize(m);
@@ -647,6 +759,8 @@ function onPhoneMsg(m) {
   } else if (m.t === 'audio' || m.type === 'audio') {
     if (m.available != null) setAudioAvailable(!!m.available);
     if (m.on != null) setAudio(!!m.on, { fromPhone: true });
+  } else if (m.t === 'display') {
+    onDisplayReply(m);
   } else if (m.t === 'root') {
     onRootReply(m);
   } else if ((m.t === 'blackout' || m.type === 'blackout') && m.on != null) {
@@ -792,7 +906,11 @@ function teardown(keepUi) {
   S.lan && S.lan.close(); S.lan = null; video.srcObject = null; S.stream = null; S.lastTs = 0;
   video.hidden = false; dcanvas.hidden = true; $('bPreset').disabled = $('bFps').disabled = $('bRes').disabled = false;
   S.mode = null; onPhoneMsg.warned = false; S.audioAvailable = true; hideSoundPrompt(); hideAudioNote(); video.muted = true;
-  $('vlayer').hidden = true; S.edit = false; S.rot = 0; S.vw = 0; S.vh = 0; S.phoneRot = null; S.blackout = false; closePip(true); applyRotation(); setBlackout(false, { fromPhone: true });
+  $('vlayer').hidden = true; S.edit = false; S.rot = 0; S.vw = 0; S.vh = 0; S.phoneRot = null; S.blackout = false; closePip(true);
+  clearTimeout(S.deskT); S.desktop = S.desktopWant = S.desktopPending = false; S.desktopCap = FORCE_DESKTOP; S.prevOrient = null; S.mouseBtns.clear(); S.pendingMouse = S.pendingRel = null;
+  const ed = $('bEdit'); if (ed) ed.hidden = false;
+  refreshDesktopUi(); syncKeyboardLock();
+  applyRotation(); setBlackout(false, { fromPhone: true });
 }
 function endSession() { teardown(); show('home'); renderDevices(); }
 S.lowLat = store.get('lowLat', true);
@@ -912,6 +1030,30 @@ function setVolume(v) {
 
 /* ---------------- Mouse -> touch, wheel, right click ---------------- */
 let mouseDown = false, pendingMove = null, mouseId = 0, rawSeen = false;
+function mouseMsg(o) {
+  const m = { t: 'mouse', a: o.a };
+  if (o.b != null) m.b = o.b;
+  if (o.x != null) m.x = +(+o.x).toFixed(4);
+  if (o.y != null) m.y = +(+o.y).toFixed(4);
+  if (o.dx != null) m.dx = +(+o.dx).toFixed(4);
+  if (o.dy != null) m.dy = +(+o.dy).toFixed(4);
+  sendInput(m);
+}
+function flushMouse() {
+  if (S.pendingRel && (S.pendingRel.dx || S.pendingRel.dy)) {
+    mouseMsg({ a: 'rel', dx: S.pendingRel.dx, dy: S.pendingRel.dy });
+    S.pendingRel = null;
+  }
+  if (S.pendingMouse) {
+    S.lastMouse = S.pendingMouse;
+    mouseMsg({ a: 'move', x: S.pendingMouse.x, y: S.pendingMouse.y });
+    S.pendingMouse = null;
+  }
+}
+function wheelLines(e) {
+  const u = e.deltaMode === 1 ? 1 : e.deltaMode === 2 ? 16 : 1 / 16;
+  return { dx: e.deltaX * u, dy: e.deltaY * u };
+}
 const layer = $('vlayer');
 function gaming() { return S.profile === 'gaming' && S.mode === 'rtc'; }
 const ctrlsOf = t => layout.controls.filter(c => c.type === t);
@@ -922,6 +1064,14 @@ const RS = c => { let s = rtState.get(c.id); if (!s) rtState.set(c.id, s = {}); 
 const inRegion = (c, p) => p.x >= c.x0 && p.x <= c.x1 && p.y >= c.y0 && p.y <= c.y1;
 function onPtrDown(e) {
   if (!S.mode) return; e.preventDefault(); $('stage').focus?.();
+  if (S.desktop) {
+    if (e.button > 2) return;
+    const p = norm(e); S.lastMouse = p; S.mouseBtns.add(e.button);
+    e.target.setPointerCapture?.(e.pointerId);
+    flushMouse();
+    mouseMsg({ a: 'down', b: e.button, x: p.x, y: p.y });
+    return;
+  }
   if (gaming() && S.lock && !S.edit) { const m = ctrlsOf('mouse').find(c => c.button === e.button); if (m) { tapDown(m); } return; }
   if (e.button === 2) { keyMsg('down', 'BrowserBack', 'GoBack'); keyMsg('up', 'BrowserBack', 'GoBack'); return; }
   if (e.button === 1) { keyMsg('down', 'BrowserHome', 'GoHome'); keyMsg('up', 'BrowserHome', 'GoHome'); return; }
@@ -933,16 +1083,31 @@ function onPtrDown(e) {
 }
 function onPtrMove(e) {
   if (!S.mode || rawSeen) return;
+  if (S.desktop) {
+    if (S.lock && document.pointerLockElement) { S.pendingRel = { dx: (S.pendingRel ? S.pendingRel.dx : 0) + (e.movementX || 0), dy: (S.pendingRel ? S.pendingRel.dy : 0) + (e.movementY || 0) }; return; }
+    S.pendingMouse = norm(e); return;
+  }
   if (gaming() && S.lock && document.pointerLockElement) return lookMove(e.movementX, e.movementY);
   if (!mouseDown) return; pendingMove = norm(e);
 }
 // high-rate input where supported (Chromium): pointerrawupdate; pointermove is ignored once raw events are seen
 function onRaw(e) {
   rawSeen = true; if (!S.mode) return;
+  if (S.desktop) {
+    if (S.lock && document.pointerLockElement) { S.pendingRel = { dx: (S.pendingRel ? S.pendingRel.dx : 0) + (e.movementX || 0), dy: (S.pendingRel ? S.pendingRel.dy : 0) + (e.movementY || 0) }; return; }
+    S.pendingMouse = norm(e); return;
+  }
   if (gaming() && S.lock && document.pointerLockElement) return lookMove(e.movementX, e.movementY);
   if (mouseDown) pendingMove = norm(e);
 }
 function onPtrUp(e) {
+  if (S.desktop) {
+    if (!S.mouseBtns.has(e.button)) return;
+    const p = norm(e); S.lastMouse = p; flushMouse();
+    S.mouseBtns.delete(e.button);
+    mouseMsg({ a: 'up', b: e.button, x: p.x, y: p.y });
+    return;
+  }
   if (gaming()) for (const m of ctrlsOf('mouse')) if (m.button === e.button && RS(m).down) tapUp(m);
   if (!mouseDown) return; mouseDown = false; const p = norm(e); flushMove(); touch('up', p.x, p.y, mouseId);
 }
@@ -956,6 +1121,12 @@ for (const el of [video, dcanvas]) {
 let wheelBusy = false;
 async function wheel(e) {
   if (!S.mode) return;
+  if (S.desktop) {
+    const p = norm(e); S.lastMouse = p;
+    const d = wheelLines(e);
+    mouseMsg({ a: 'wheel', dx: d.dx, dy: d.dy, x: p.x, y: p.y });
+    return;
+  }
   const r = contentRect();
   const vx = clamp((e.clientX - r.left) / (r.width || 1)), vy = clamp((e.clientY - r.top) / (r.height || 1));
   const p0 = visToPhone(vx, vy);
@@ -990,10 +1161,11 @@ function lookMove(dx, dy) {
 }
 function lookFlush() { const c = lookCtrl(); if (!c) return; const s = RS(c); if (s.pend && s.on) { touch('move', s.pend.x, s.pend.y, pidOf(c)); } if (s) s.pend = null; }
 function toggleLock() {
+  if (S.desktop) { if (document.pointerLockElement) document.exitPointerLock(); else video.requestPointerLock?.(); return; }
   if (!gaming()) return toast('Pointer lock is for the Gaming profile');
   if (document.pointerLockElement) document.exitPointerLock(); else video.requestPointerLock?.();
 }
-document.addEventListener('pointerlockchange', () => { S.lock = !!document.pointerLockElement; $('bLock').classList.toggle('on', S.lock); if (!S.lock) { const c = lookCtrl(); c && lookEnd(c); ctrlsOf('mouse').forEach(tapUp); } else toast('Mouse look on — press Esc to release'); });
+document.addEventListener('pointerlockchange', () => { S.lock = !!document.pointerLockElement; $('bLock').classList.toggle('on', S.lock); if (!S.lock) { S.pendingRel = null; const c = lookCtrl(); c && lookEnd(c); ctrlsOf('mouse').forEach(tapUp); } else toast(S.desktop ? 'Mouse captured — press Esc to release' : 'Mouse look on — press Esc to release'); });
 
 /* tap buttons */
 function setCls(c, on) { const el = layer.querySelector(`[data-id="${c.id}"]`); el && el.classList.toggle('p', on); }
@@ -1016,6 +1188,10 @@ const KEYNAMES = { Space: 'Space', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: 
 const keyLabel = code => KEYNAMES[code] || String(code || '').replace(/^Key|^Digit/, '') || '?';
 function releaseAll() {
   heldKeys.clear(); shift = false;
+  for (const code of [...S.pressed]) sendInput({ t: 'key', a: 'up', code, key: code });
+  S.pressed.clear();
+  for (const b of [...S.mouseBtns]) mouseMsg({ a: 'up', b, x: (S.lastMouse && S.lastMouse.x) || 0, y: (S.lastMouse && S.lastMouse.y) || 0 });
+  S.mouseBtns.clear(); S.pendingMouse = S.pendingRel = null;
   layout.controls.forEach(c => { if (c.type === 'tap' || c.type === 'mouse') tapUp(c); else if (c.type === 'joy') joyStop(c); else if (c.type === 'look') lookEnd(c); });
   if (mouseDown) { mouseDown = false; touch('up', 0, 0, mouseId); }
 }
@@ -1027,8 +1203,17 @@ function inSiteField(el) {
   return !!(el.closest && el.closest('dialog,[contenteditable],[role="textbox"]'));
 }
 // Site shortcuts are Alt+key only (ChromeOS does not reserve Alt+R/P/M/B/`; Shift+Alt+M and Search+Alt+M are OS-level, which we don't use).
+// In Desktop mode they become Ctrl+Alt+key so Alt+letter reaches the desktop.
 const SITE_SHORTCUTS = { KeyR: cycleRot, KeyB: toggleBlackout, KeyP: togglePip, KeyM: toggleAudio, Backquote: toggleLock };
-const isSiteShortcut = e => e.altKey && !e.ctrlKey && !e.metaKey && !!SITE_SHORTCUTS[e.code];
+const shortcutMod = e => S.desktop ? (e.altKey && e.ctrlKey && !e.metaKey && !e.shiftKey) : (e.altKey && !e.ctrlKey && !e.metaKey);
+const isSiteShortcut = e => shortcutMod(e) && !!SITE_SHORTCUTS[e.code];
+function sendKey(a, e) {
+  const o = { t: 'key', a, code: e.code, key: e.key };
+  if (S.desktop) { o.ctrl = !!e.ctrlKey; o.alt = !!e.altKey; o.shift = !!e.shiftKey; o.meta = !!e.metaKey; }
+  else if (e.ctrlKey) o.ctrl = true;
+  sendInput(o);
+  if (a === 'down') S.pressed.add(e.code); else S.pressed.delete(e.code);
+}
 window.addEventListener('keydown', e => {
   if (inSiteField(e.target) || $('dlg').open) return;
   if (S.assign) { // "press a key" for a tap button
@@ -1041,9 +1226,9 @@ window.addEventListener('keydown', e => {
   if (!S.mode) return;
   if (isSiteShortcut(e)) { e.preventDefault(); if (!e.repeat) SITE_SHORTCUTS[e.code](); return; }
   if (S.edit) return;
-  if (e.key === 'Escape') return; // browser exits pointer lock / fullscreen
+  if (e.key === 'Escape' && !(S.desktop && isFs())) return; // browser exits pointer lock / fullscreen (Keyboard Lock captures Esc in fullscreen Desktop mode)
   e.preventDefault();
-  if (gaming() && !e.metaKey && !e.altKey) {
+  if (gaming() && !S.desktop && !e.metaKey && !e.altKey) {
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { shift = true; if (!isMapped(e.code)) return; }
     if (isMapped(e.code)) {
       const t = layout.controls.find(c => c.type === 'tap' && c.code === e.code);
@@ -1052,20 +1237,21 @@ window.addEventListener('keydown', e => {
       return;
     }
   }
-  if (S.profile === 'productivity' && e.ctrlKey && e.key.toLowerCase() === 'v') { sendClip(); return; }
-  sendInput({ t: 'key', a: 'down', code: e.code, key: e.key, ctrl: e.ctrlKey || undefined });
+  if (!S.desktop && S.profile === 'productivity' && e.ctrlKey && e.key.toLowerCase() === 'v') { sendClip(); return; }
+  sendKey('down', e);
 });
 window.addEventListener('keyup', e => {
   if (!S.mode || inSiteField(e.target) || $('dlg').open) return;
-  if (isSiteShortcut(e) || e.key === 'Escape') return;
+  if (isSiteShortcut(e) || (e.key === 'Escape' && !(S.desktop && isFs()))) return;
   if (S.edit) return; e.preventDefault();
-  if (gaming()) {
+  if (gaming() && !S.desktop) {
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { shift = false; if (!isMapped(e.code)) return; }
     if (isMapped(e.code)) { layout.controls.filter(c => c.type === 'tap' && c.code === e.code).forEach(tapUp); heldKeys.delete(e.code); return; }
   }
-  keyMsg('up', e.code, e.key);
+  sendKey('up', e);
 });
 window.addEventListener('blur', () => S.mode && releaseAll());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' && S.mode) releaseAll(); });
 
 /* joysticks: WASD / arrows (or the mouse on the on-screen stick) → held finger at the centre, moved to centre + r·dir */
 function joyVec(c) {
@@ -1251,7 +1437,7 @@ function startLoops() {
   cancelAnimationFrame(S.raf);
   const loop = () => {
     if (!S.mode) return;
-    flushMove(); lookFlush();
+    flushMove(); flushMouse(); lookFlush();
     if (gaming() && !S.edit) ctrlsOf('joy').forEach(joyTick); pollPad();
     if (S.mode === 'lan' && S.lan) { /* fps counter */ const n = performance.now(); if (!S.lanT || n - S.lanT > 1000) { $('oFps').textContent = S.lan.frames || 0; S.lan.frames = 0; S.lanT = n; $('oLat').textContent = '–'; $('oCodec').textContent = 'H.264'; $('oBr').textContent = '–'; } }
     S.raf = requestAnimationFrame(loop);
@@ -1450,6 +1636,8 @@ applyAudio();
 $('bFile').onclick = () => $('fileIn').click(); $('fileIn').onchange = e => e.target.files[0] && sendFile(e.target.files[0]);
 $('bFull').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('stage').requestFullscreen?.();
 $('bLock').onclick = toggleLock; $('bEdit').onclick = toggleEdit; $('bRot').onclick = cycleRot; $('bBlack').onclick = toggleBlackout; $('bLow').onclick = () => { S.lowLat = !S.lowLat; store.set('lowLat', S.lowLat); applyLatency(); toast(S.lowLat ? 'Low-latency mode' : 'Quality mode (smoother)'); }; $('bRoot').onclick = () => { $('rootPanel').hidden = !$('rootPanel').hidden; };
+if ($('bDesk')) $('bDesk').onclick = toggleDesktop;
+if ($('bCursor')) $('bCursor').onclick = toggleLocalCursor;
 applyLatency(); $('bPip').onclick = togglePip;
 document.querySelectorAll('#orientHome button, #orientBar button').forEach(b => b.addEventListener('click', () => setOrient(b.dataset.orient)));
 syncOrientUI();
@@ -1476,6 +1664,7 @@ function syncBarMode() {
   if (!fs) { const bar = $('bar'); if (bar) bar.classList.remove('show'); clearTimeout(S.barT); }
   else showBar(true);
   applyRotation();
+  syncKeyboardLock();
 }
 document.addEventListener('fullscreenchange', syncBarMode);
 const stage = $('stage');
@@ -1502,10 +1691,10 @@ function initRelease() {
   const v = $('ver'); if (v) v.textContent = 'v' + APP_VERSION;
   document.querySelectorAll('[data-apk]').forEach(a => { a.href = APK_URL; a.rel = 'noopener'; });
 }
-initRelease();
+initRelease(); showDesktopBtn(); refreshShortcutTitles();
 function badge() { $('sigBadge').textContent = LOCAL_MODE ? 'Local mode: signaling via this phone, no internet needed' : settings.sig === 'own' ? 'Signaling: own server' : 'Signaling: public relay (ntfy)'; }
 badge(); drawQr(); renderDevices();
 // codecs info for debugging
-if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect, get layout() { return layout; }, maps, lookMove, releaseAll, setRootCaps, onPhoneMsg, hasRoot, rootSet, useProfile, PRESETS, connType, Signal, LOCAL_MODE, iceServers, inSiteField, SITE_SHORTCUTS };
+if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect, pictureRect, get layout() { return layout; }, maps, lookMove, releaseAll, setRootCaps, onPhoneMsg, hasRoot, rootSet, useProfile, PRESETS, connType, Signal, LOCAL_MODE, iceServers, inSiteField, SITE_SHORTCUTS, isSiteShortcut, shortcutMod, shortcutHint, setDesktopCaps, toggleDesktop, requestDesktop, applyDesktop, onDisplayReply, FORCE_DESKTOP, mouseMsg, flushMouse };
 const pc = params.get('code');
 if (/^\d{6}$/.test(pc || '')) { boxes.forEach((b, i) => b.value = pc[i]); setTimeout(() => go(pc), 300); try { history.replaceState(null, '', location.pathname); } catch {} }
