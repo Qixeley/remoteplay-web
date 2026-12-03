@@ -57,7 +57,7 @@ Web → phone:
 * `{t:'key', a:'down'|'up', code, key}` — DOM KeyboardEvent `code`/`key` (optional `ctrl:true`). Special codes: `BrowserBack` (right-click / Esc in non-gaming profiles) = Android **Back**; `BrowserHome` (middle-click) = **Home**.
 * `{t:'pad', buttons:[...], axes:[...]}` — W3C "standard" Gamepad layout (17 buttons 0..1, 4 axes −1..1), sent on change.
 * `{t:'quality', preset:'quality'|'balanced'|'performance'|'gaming', fps, bitrate, width}` — bitrate in bit/s, `width` = target **short edge** in pixels (720/1080/1440). Sent on connect and whenever the user changes it.
-* `{t:'blackout', on:true|false}` — dim the phone screen to minimum brightness while streaming continues (session toggle / shortcut B). Canonical key is `t`. The phone may echo state as `{t:'blackout', on}` or `{type:'blackout', on}`; the web app accepts both and syncs the toggle. Do not confuse with the informational `rot` on `hello`/`stats`.
+* `{t:'blackout', on:true|false}` — dim the phone screen to minimum brightness while streaming continues (session toggle / shortcut Alt+B). Canonical key is `t`. The phone may echo state as `{t:'blackout', on}` or `{type:'blackout', on}`; the web app accepts both and syncs the toggle. Do not confuse with the informational `rot` on `hello`/`stats`.
 * `{t:'audio', on:true|false}` — sent on the `input` channel when the user mutes or unmutes phone sound in the browser (including turning volume up from 0), and also `{t:'audio', on:true}` when a session starts if the user had sound enabled. APK 1.2.0+ replies on `input` with `{t:'audio', type:'audio', on, available}` (`on` is whether capture is actually sending; `available` is false if playback capture could not start — e.g. Microphone permission denied, or the app blocks recording). The site reflects `on` on the speaker button and, when `available===false`, shows "Sound not available (allow Microphone on the phone, or this app blocks recording)". Older apps that ignore or never reply are fine. Independent of LAN `toggle_audio`.
 * `{t:'media', a:'prev'|'playpause'|'next'}` — media keys on the `input` channel (toolbar ⏮ ⏯ ⏭). The phone may also accept `previous`, `play-pause`, `toggle`, `play`, `pause`, and `stop`.
 * `{t:'clip', text}` — clipboard text from the web → phone.
@@ -70,7 +70,7 @@ Implemented per https://github.com/dpk404/remote-phone PROTOCOL.md: binary frame
 
 ## Web client notes
 
-* **Picture-in-Picture:** the **Pop out** button (shortcut P, except in the Gaming profile) prefers Chrome/Edge **Document Picture-in-Picture**, which opens a window that keeps the stream, orientation, session controls, and touch/keyboard input. If that API is unavailable, it falls back to `HTMLVideoElement.requestPictureInPicture()` (view-only; the picture is drawn already rotated to match the chosen orientation). If neither is supported, the UI says so and nothing is opened.
+* **Picture-in-Picture:** the **Pop out** button (shortcut Alt+P) prefers Chrome/Edge **Document Picture-in-Picture**, which opens a window that keeps the stream, orientation, session controls, and touch/keyboard input. If that API is unavailable, it falls back to `HTMLVideoElement.requestPictureInPicture()` (view-only; the picture is drawn already rotated to match the chosen orientation). If neither is supported, the UI says so and nothing is opened.
 
 ## 6. v1.2.0 additions
 
@@ -97,4 +97,8 @@ The page reads the selected ICE candidate pair via `getStats`: host+host → "Wi
 Phone `hello` may include `caps:{root:true, rootOpts:[{id,label,on}]}`. The web app then shows a 🔓 toolbar button with one toggle per option. Expected ids (APK 1.3.0): `screenoff`, `input`, `gamepad`, `audio`, `noprompt`, `autosetup`, `refresh`, `perf`. The web app has friendly fallback labels if `label` is omitted. Older aliases (`injectinput`, `uinputpad`, `nodoze`, `stayon`) still get labels if seen.
 * web → phone (`input`): `{t:'root', id, on}`
 * phone → web: `{t:'root', id, on, ok, err?}` — the toggle stays disabled until this arrives; `ok:false` shows `err` and leaves the state off/unchanged.
-* Blackout: if `rootOpts` contains `screenoff`, the ⬛ button / B key sends `{t:'root', id:'screenoff', on}` instead of `{t:'blackout'}`. If no reply within 1.5 s, or `ok:false`, the web app falls back to `{t:'blackout', on}`. Phone-initiated `{t:'blackout', on}` still updates the button.
+* Blackout: if `rootOpts` contains `screenoff`, the ⬛ button / Alt+B sends `{t:'root', id:'screenoff', on}` instead of `{t:'blackout'}`. If no reply within 1.5 s, or `ok:false`, the web app falls back to `{t:'blackout', on}`. Phone-initiated `{t:'blackout', on}` still updates the button.
+
+
+### 6e. Site shortcuts (v1.2.2)
+While a session is connected, plain keys (no modifier) always go to the phone, or to the key mapper when a mapping exists. They never trigger site actions. Site shortcuts use **Alt+key** (ChromeOS does not reserve Alt+R/P/M/B/`): Alt+R rotate view, Alt+P picture-in-picture, Alt+M phone sound, Alt+B blackout, Alt+` mouse look. Esc is left to the browser (exit pointer lock / fullscreen) and is not stolen. Keys typed in site fields (code box, IP, settings) are ignored by both the phone path and the shortcuts.
