@@ -41,8 +41,8 @@ The phone creates **two** channels: `input` (reliable, ordered; everything) and 
 
 
 Phone → web:
-* `{t:'hello', name, codecs:[...]}` — send on open.
-* `{t:'stats', fps, bitrate, tempC, battery}` — ~every 1–2 s. `tempC` ≥ 42 shows a heat warning.
+* `{t:'hello', name, codecs:[...], w, h, rot}` — send on open. `w`/`h` are the current stream width and height in pixels (the web app sizes the stage from these, falling back to `videoWidth`/`videoHeight`). `rot` is the phone's display rotation in degrees (0/90/180/270). The stream is already oriented correctly (portrait upright, landscape when the phone is rotated), so the web app **does not** auto-rotate the picture from `rot`; the session **Rotate view** button (shortcut R, except in the Gaming profile where R is a game button) is a manual 0/90/180/270 CSS override, default 0, persisted per saved device.
+* `{t:'stats', fps, bitrate, tempC, battery, w, h, rot}` — ~every 1–2 s. `tempC` ≥ 42 shows a heat warning. `w`/`h`/`rot` are the same fields as in `hello` and may change if the phone is turned; a `w`/`h` change resizes the stage. `rot` stays informational.
 * optional: `{t:'clip', text}` (phone clipboard → web), file transfer below.
 
 Web → phone:
@@ -50,6 +50,7 @@ Web → phone:
 * `{t:'key', a:'down'|'up', code, key}` — DOM KeyboardEvent `code`/`key` (optional `ctrl:true`). Special codes: `BrowserBack` (right-click / Esc in non-gaming profiles) = Android **Back**; `BrowserHome` (middle-click) = **Home**.
 * `{t:'pad', buttons:[...], axes:[...]}` — W3C "standard" Gamepad layout (17 buttons 0..1, 4 axes −1..1), sent on change.
 * `{t:'quality', preset:'quality'|'balanced'|'performance'|'gaming', fps, bitrate, width}` — bitrate in bit/s, `width` = target **short edge** in pixels (720/1080/1440). Sent on connect and whenever the user changes it.
+* `{t:'blackout', on:true|false}` — dim the phone screen to minimum brightness while streaming continues (session toggle / shortcut B). Canonical key is `t`. The phone may echo state as `{t:'blackout', on}` or `{type:'blackout', on}`; the web app accepts both and syncs the toggle. Do not confuse with the informational `rot` on `hello`/`stats`.
 * `{t:'clip', text}` — clipboard text from the web → phone.
 * File transfer (optional, either direction): `{t:'file', id, name, size, mime}`, then `{t:'filechunk', id, i, data:<base64, ≤12000 raw bytes>}`…, then `{t:'fileend', id}`.
 
