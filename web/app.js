@@ -1,6 +1,11 @@
 'use strict';
 /* RemotePlay web client. See ../PROTOCOL.md for the wire contract. */
+/* ---- Release constants (edit here) ---- */
+const APP_VERSION = '1.1.0';
+const APK_URL = 'https://gofile.io/d/G7bxMJH4'; // <- put the final APK download link here
+const WAIT_PHONE_MS = 60000, WAIT_APPROVE_MS = 90000, WAIT_MEDIA_MS = 25000;
 const $ = id => document.getElementById(id);
+const dbg = (...a) => { if (/[?&]debug\b/.test(location.search)) console.log('[RemotePlay]', ...a); };
 const store = {
   get(k, d) { try { const v = localStorage.getItem('rp.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('rp.' + k, JSON.stringify(v)); } catch {} },
@@ -47,7 +52,12 @@ const surface = () => (S.mode === 'lan' ? dcanvas : video);
 function toast(t, ms = 2200) { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('show'), ms); }
 function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id)); }
 function setMsg(t, err) { const m = $('pairMsg'); m.textContent = t || ''; m.classList.toggle('err', !!err); }
-function conn(t) { $('connText').textContent = t; }
+function conn(t) { const c = $('connecting'); c.classList.remove('failed'); $('connText').textContent = t; }
+/* Stop the spinner and show a clear failure with Retry / Cancel (never spin forever). */
+function connFail(t) { clearTimeout(S.waitT); clearTimeout(S.mediaT); const c = $('connecting'); c.classList.remove('hide'); c.classList.add('failed'); $('connText').textContent = t; }
+function armWait(ms, msg) { clearTimeout(S.waitT); S.waitT = setTimeout(() => { if (S.mode === 'rtc' && !S.dc) connFail(msg); }, ms); }
+function onPending() { if (S.mode === 'rtc' && !S.dc) { conn('Waiting for you to approve this connection on the phone…'); armWait(WAIT_APPROVE_MS, 'The phone did not approve in time. Tap Retry and accept on the phone.'); } }
+function onDenied() { if (S.mode === 'rtc') connFail('The phone declined this connection. Check the code, then tap Retry.'); }
 
 /* Native picture size: prefer phone-reported w/h, else the media element's dimensions. */
 function nativeSize() {
@@ -317,6 +327,7 @@ class Signal {
       this.onmsg({ type: 'peer-left' });
       return;
     }
+    if (m.type === 'pending' || m.type === 'denied') { this.onmsg({ type: m.type }); return; } // optional confirm step (see PROTOCOL.md)
     if (!this.gotPeer) { this.gotPeer = true; clearInterval(this.helloT); this.helloT = null; } // stop repeat pair; a pair >5s after the last one resets the phone
     if (m.type === 'pair') return;
     if (m.type === 'offer') {
@@ -372,12 +383,13 @@ function preferCodecs(tr) {
     return m.includes('h264') ? 0 : 3;
   };
   const sorted = all.slice().sort((a, b) => rank(a) - rank(b));
-  try { tr.setCodecPreferences(sorted); } catch (e) { console.warn('setCodecPreferences', e); }
+  try { tr.setCodecPreferences(sorted); } catch (e) { dbg('setCodecPreferences', e); }
 }
 function startRtc(code) {
   teardown(true);
   S.mode = 'rtc'; S.code = code; S.phone = {}; S.vw = 0; S.vh = 0; S.phoneRot = null;
   show('session'); $('connecting').classList.remove('hide'); conn(`Waiting for phone… enter code ${code} in the app`);
+  armWait(WAIT_PHONE_MS, "The phone never answered. Make sure the app is sharing and shows code " + code + ", then tap Retry. If this is a school or work network, the filter may be blocking it.");
   loadSavedRot();
   const pc = S.pc = new RTCPeerConnection({ iceServers: iceServers() });
   const pending = [];
@@ -398,13 +410,14 @@ function startRtc(code) {
     const hint = settings.turn
       ? 'A TURN server is set in Settings, but the connection still failed. The network may be blocking media, or the TURN URL may be wrong.'
       : 'This network may be blocking WebRTC media (UDP/STUN). If you have a TURN server, add it in Settings and reconnect.';
-    conn('Connection failed (ICE). ' + hint);
-    toast('Connection failed — a TURN server may be needed (Settings)');
+    connFail('Connected to the phone but video could not start. ' + hint);
   };
   pc.onconnectionstatechange = () => {
     const s = pc.connectionState; if (s === 'connecting') conn('Connecting…');
-    if (s === 'failed') iceFailed();
-    if (s === 'disconnected') toast('Connection unstable…');
+    if (s === 'failed' && !S.dc) iceFailed();
+    if (s === 'disconnected') { toast('Connection unstable…'); clearTimeout(S.discT); S.discT = setTimeout(() => { if (S.pc === pc && pc.connectionState !== 'connected') { if (S.dc) { endSession(); setMsg('Connection lost. Start sharing again on the phone and reconnect.', true); } else iceFailed(); } }, 10000); }
+    if (s === 'connected') clearTimeout(S.discT);
+    if (s === 'failed' && S.dc) { endSession(); setMsg('Connection lost. Start sharing again on the phone and reconnect.', true); }
   };
   pc.oniceconnectionstatechange = () => { if (pc.iceConnectionState === 'failed') iceFailed(); };
   S.sig = new Signal(code, async m => {
@@ -412,6 +425,7 @@ function startRtc(code) {
       if (m.type === 'offer') {
         const sdp = typeof m.sdp === 'string' ? { type: 'offer', sdp: m.sdp } : m.sdp;
         await pc.setRemoteDescription(sdp);
+        conn('Connecting…'); clearTimeout(S.waitT); clearTimeout(S.mediaT); S.mediaT = setTimeout(() => { if (S.pc === pc && !S.dc) iceFailed(); }, WAIT_MEDIA_MS);
         pc.getTransceivers().forEach(t => { if (t.receiver.track.kind === 'video') preferCodecs(t); });
         await pc.setLocalDescription(await pc.createAnswer());
         S.sig.send({ type: 'answer', sdp: pc.localDescription.sdp });
@@ -419,8 +433,10 @@ function startRtc(code) {
       } else if (m.type === 'ice' && m.candidate) {
         if (pc.remoteDescription) await pc.addIceCandidate(m.candidate).catch(() => {}); else pending.push(m.candidate);
       } else if (m.type === 'peer-left') { toast('Phone left'); }
+      else if (m.type === 'pending') onPending();
+      else if (m.type === 'denied') onDenied();
       else if (m.type === 'error') { toast('Signaling: ' + m.error); }
-    } catch (e) { console.error(e); toast('Negotiation error: ' + e.message); }
+    } catch (e) { dbg(e); connFail('Could not set up the connection (' + e.message + '). Tap Retry.'); }
   }, (st, info) => {
     if (S.dc) return;
     if (st === 'error') {
@@ -436,14 +452,16 @@ function startRtc(code) {
 function bindChannel(dc) {
   S.dc = dc;
   dc.onopen = () => {
-    $('connecting').classList.add('hide'); toast('Connected');
+    clearTimeout(S.waitT); clearTimeout(S.mediaT); clearTimeout(S.discT); $('connecting').classList.add('hide'); toast('Connected');
     applyProfile(S.profile, true); startLoops();
     S.sig && setTimeout(() => S.sig && S.sig.close(), 1000);
   };
-  dc.onclose = () => { if (S.mode === 'rtc') { toast('Phone disconnected'); endSession(); } };
+  dc.onclose = () => { if (S.mode === 'rtc' && S.dc === dc) { endSession(); setMsg('Phone disconnected. Start sharing again on the phone, then connect.', true); } };
   dc.onmessage = e => { if (typeof e.data !== 'string') return; let m; try { m = JSON.parse(e.data); } catch { return; } onPhoneMsg(m); };
 }
 function onPhoneMsg(m) {
+  if (m.t === 'pending') return onPending();
+  if (m.t === 'denied' || m.type === 'denied') { if (S.mode === 'rtc') { endSession(); setMsg('The phone declined this connection.', true); } return; }
   if (m.t === 'hello') {
     S.phone.name = m.name; S.phone.codecs = m.codecs; $('devName').textContent = m.name || 'Phone';
     applyPhoneSize(m);
@@ -578,6 +596,7 @@ function startLan(host, port, fp) {
 
 /* ---------------- Session lifecycle & controls ---------------- */
 function teardown(keepUi) {
+  clearTimeout(S.waitT); clearTimeout(S.mediaT); clearTimeout(S.discT);
   clearInterval(S.statsT); cancelAnimationFrame(S.raf);
   stopRec(); if (document.pointerLockElement) document.exitPointerLock();
   releaseAll();
@@ -857,7 +876,7 @@ function drawQr() {
   $('qrCode').textContent = hostCode.slice(0, 3) + ' ' + hostCode.slice(3);
   const u = new URL(location.href); u.search = ''; u.hash = ''; u.searchParams.set('code', hostCode);
   if (settings.sig === 'own' && settings.ws) u.searchParams.set('ws', settings.ws);
-  try { const q = qrcode(0, 'M'); q.addData(u.toString()); q.make(); $('qr').innerHTML = q.createSvgTag({ scalable: true, margin: 0 }); } catch (e) { $('qr').textContent = 'QR error'; console.error(e); }
+  try { const q = qrcode(0, 'M'); q.addData(u.toString()); q.make(); $('qr').innerHTML = q.createSvgTag({ scalable: true, margin: 0 }); } catch (e) { $('qr').textContent = 'QR error'; dbg(e); }
   $('qr').title = u.toString();
 }
 $('btnNewCode').onclick = () => { hostCode = randCode(); drawQr(); };
@@ -918,7 +937,7 @@ async function togglePip() {
       setupDocPip(win);
       return;
     } catch (e) {
-      console.warn('Document PiP failed, trying video PiP', e);
+      dbg('Document PiP failed, trying video PiP', e);
     }
   }
   const el = surface();
@@ -927,7 +946,7 @@ async function togglePip() {
       await startVideoPip();
       return;
     } catch (e) {
-      console.warn('video PiP failed', e);
+      dbg('video PiP failed', e);
       return toast('Could not open the pop-out window');
     }
   }
@@ -1011,6 +1030,7 @@ function closePip(quiet) {
 }
 
 /* session bar */
+$('btnRetry').onclick = () => { const c = S.code; if (c) go(c); }; $('btnCancel').onclick = endSession;
 $('bEnd').onclick = endSession; $('bShot').onclick = screenshot; $('bRec').onclick = toggleRec; $('bClip').onclick = sendClip; $('bAudio').onclick = toggleAudio;
 $('bFile').onclick = () => $('fileIn').click(); $('fileIn').onchange = e => e.target.files[0] && sendFile(e.target.files[0]);
 $('bFull').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('stage').requestFullscreen?.();
@@ -1032,9 +1052,14 @@ $('btnSettings').onclick = () => {
   $('sSig').value = settings.sig; $('sWs').value = settings.ws; $('sStun').value = settings.stun; $('sTurn').value = settings.turn; $('sTu').value = settings.tu; $('sTc').value = settings.tc; $('sCodec').value = settings.codec; $('dlg').showModal();
 };
 $('sSave').onclick = () => { Object.assign(settings, { sig: $('sSig').value, ws: $('sWs').value.trim(), stun: $('sStun').value.trim(), turn: $('sTurn').value.trim(), tu: $('sTu').value, tc: $('sTc').value, codec: $('sCodec').value }); store.set('settings', settings); badge(); drawQr(); };
+function initRelease() {
+  const v = $('ver'); if (v) v.textContent = 'v' + APP_VERSION;
+  document.querySelectorAll('[data-apk]').forEach(a => { a.href = APK_URL; a.rel = 'noopener'; });
+}
+initRelease();
 function badge() { $('sigBadge').textContent = settings.sig === 'own' ? 'Signaling: own server' : 'Signaling: public relay (ntfy)'; }
 badge(); drawQr(); renderDevices();
 // codecs info for debugging
 window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect };
 const pc = params.get('code');
-if (/^\d{6}$/.test(pc || '')) { boxes.forEach((b, i) => b.value = pc[i]); setTimeout(() => go(pc), 300); }
+if (/^\d{6}$/.test(pc || '')) { boxes.forEach((b, i) => b.value = pc[i]); setTimeout(() => go(pc), 300); try { history.replaceState(null, '', location.pathname); } catch {} }

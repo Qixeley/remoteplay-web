@@ -78,3 +78,9 @@ dialog .row{margin-top:18px;justify-content:flex-end}
 .pip-ph{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:16px;text-align:center;padding:40px;pointer-events:none}
 .pip-ph[hidden]{display:none!important}
 @media(max-width:760px){.seg button{padding:8px 12px}#bPip,.pip-btn{display:inline-flex!important}}
+
+.connecting #connText{max-width:min(480px,86vw);text-align:center;line-height:1.45;padding:0 12px}
+.connbtns{display:flex;gap:10px}#btnRetry{display:none}
+.connecting.failed .spinner{display:none}.connecting.failed #btnRetry{display:inline-block}
+.how .steps{margin:8px 0 0;padding-left:20px;line-height:1.6}.how a{color:var(--ac)}
+@media(max-width:480px){.codeboxes input{width:38px;height:52px}.hero h1{font-size:30px}.pair{padding:18px}.qrwrap{flex-direction:column}}

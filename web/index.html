@@ -1,8 +1,16 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RemotePlay — control your Android from any browser</title>
+<title>RemotePlay — mirror and control your Android phone from any browser</title>
+<meta name="description" content="RemotePlay streams your Android screen to any browser with low latency and full touch, keyboard and gamepad control. Free, peer-to-peer, nothing stored.">
 <meta name="theme-color" content="#0b0c10">
+<meta name="color-scheme" content="dark">
+<meta property="og:type" content="website"><meta property="og:site_name" content="RemotePlay">
+<meta property="og:title" content="RemotePlay — your Android phone in any browser">
+<meta property="og:description" content="Low-latency Android screen mirroring with touch, keyboard and gamepad control. Pair with a 6-digit code.">
+<meta name="twitter:card" content="summary"><meta name="twitter:title" content="RemotePlay — your Android phone in any browser">
+<meta name="twitter:description" content="Low-latency Android screen mirroring with touch, keyboard and gamepad control. Pair with a 6-digit code.">
+<meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235e6ad2'/%3E%3Cpath d='M12 9l11 7-11 7z' fill='white'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head><body>
@@ -33,6 +41,15 @@
       </div>
       <p id="pairMsg" class="msg"></p>
     </div>
+    <div class="card how">
+      <h3>How it works</h3>
+      <ol class="muted small steps">
+        <li><b>Get the app.</b> <a data-apk href="#" target="_blank">Download the Android app (APK)</a> and install it. Android may ask you to allow installs from your browser or files app.</li>
+        <li><b>Start sharing.</b> Open RemotePlay on the phone, allow screen capture, and note the 6-digit code (or scan the QR below).</li>
+        <li><b>Connect.</b> Enter the code above. Video and controls go straight between your phone and this browser.</li>
+      </ol>
+      <p class="muted small" style="margin:10px 0 0"><b>Privacy:</b> the code is exchanged through the public <code>ntfy.sh</code> relay, so anyone who guesses it during pairing could try to connect — keep the app on the pairing screen only while you are connecting. Screen video, audio and controls are sent peer-to-peer over encrypted WebRTC and never touch our servers. This site stores nothing on a server; saved devices and settings stay in your browser (localStorage).</p>
+    </div>
     <div class="grid2">
       <div class="card"><h3>Scan to pair from your phone</h3><p class="muted small">The QR encodes this site and a fresh code. In the app, choose <b>Scan QR</b>.</p>
         <div class="qrwrap"><div id="qr"></div><div><div class="muted small">Your session code</div><div id="qrCode" class="bigcode">------</div><button id="btnNewCode" class="ghost small">New code</button></div></div>
@@ -46,7 +63,7 @@
       <div class="row lanrow"><button id="btnTrust" class="secondary" style="margin-top:10px">1 · Open phone to trust certificate</button><button id="btnLan" class="primary" style="margin-top:10px">2 · Connect</button></div>
       <p class="muted small">Step 1 opens <code>https://&lt;phone-ip&gt;:8765</code> in a new tab. Accept the browser warning (Advanced → Proceed), close that tab, then press Connect. Plain <code>ws://</code> is blocked by browsers on https pages (mixed content), so only wss phones work from the hosted site. Run this app from <code>http://localhost</code> to reach ws:// phones. Multi-touch / WASD layout needs the WebRTC path; Direct LAN is single-touch.</p>
     </div>
-    <p class="muted small foot">Network: phone and browser need internet access to STUN/signaling. Same Wi-Fi gives lowest latency; across the internet add a TURN server in Settings (expect higher latency).</p>
+    <p class="muted small foot"><span id="ver"></span> · Network: phone and browser need internet access to STUN/signaling. Same Wi-Fi gives lowest latency; across the internet add a TURN server in Settings (expect higher latency).</p>
   </section>
 </main>
 
@@ -57,7 +74,7 @@
       <canvas id="dcanvas" hidden></canvas>
       <div id="vlayer" class="vlayer" hidden></div>
     </div>
-    <div id="connecting" class="connecting"><div class="spinner"></div><div id="connText">Waiting for phone…</div></div>
+    <div id="connecting" class="connecting" role="status" aria-live="polite"><div class="spinner"></div><div id="connText">Waiting for phone…</div><div class="connbtns"><button id="btnRetry" class="primary">Retry</button><button id="btnCancel" class="ghost">Cancel</button></div></div>
     
     <div id="vpad" class="vpad" hidden>
       <div class="stick" id="stickL"><i></i></div><div class="stick" id="stickR"><i></i></div>
