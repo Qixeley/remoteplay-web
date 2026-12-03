@@ -58,7 +58,10 @@ const norm = e => { const r = contentRect(); return { x: clamp((e.clientX - r.le
 
 /* ---------------- Sending input ---------------- */
 function sendInput(o) {
-  if (S.mode === 'rtc') { if (S.dc && S.dc.readyState === 'open') S.dc.send(JSON.stringify(o)); }
+  if (S.mode === 'rtc') {
+    const f = S.fast && S.fast.readyState === 'open' && ((o.t === 'touch' && o.a === 'move') || o.t === 'pad') ? S.fast : S.dc; // unordered/lossy channel for moves
+    if (f && f.readyState === 'open') f.send(JSON.stringify(o));
+  }
   else if (S.mode === 'lan' && S.lan) S.lan.sendInput(o);
 }
 const touch = (a, x, y, id = 0) => sendInput({ t: 'touch', a, x: +x.toFixed(4), y: +y.toFixed(4), id });
@@ -140,7 +143,7 @@ function startRtc(code) {
       try { if (PROFILES[S.profile].lowDelay) { e.receiver.jitterBufferTarget = 0; e.receiver.playoutDelayHint = 0; } } catch {}
     }
   };
-  pc.ondatachannel = e => { if (e.channel.label === 'input') bindChannel(e.channel); };
+  pc.ondatachannel = e => { if (e.channel.label === 'input') bindChannel(e.channel); else if (e.channel.label === 'input-fast') { S.fast = e.channel; e.channel.onclose = () => { if (S.fast === e.channel) S.fast = null; }; e.channel.onmessage = ev => { try { onPhoneMsg(JSON.parse(ev.data)); } catch {} }; } };
   pc.onicecandidate = e => e.candidate && S.sig.send({ type: 'ice', candidate: e.candidate.toJSON() });
   pc.onconnectionstatechange = () => {
     const s = pc.connectionState; if (s === 'connecting') conn('Connecting…');
@@ -307,7 +310,7 @@ function teardown(keepUi) {
   clearInterval(S.statsT); cancelAnimationFrame(S.raf);
   stopRec(); if (document.pointerLockElement) document.exitPointerLock();
   releaseAll();
-  S.sig && S.sig.close(); S.sig = null; S.dc && S.dc.close(); S.dc = null; S.pc && S.pc.close(); S.pc = null;
+  S.sig && S.sig.close(); S.sig = null; S.dc && S.dc.close(); S.dc = null; S.fast && S.fast.close(); S.fast = null; S.pc && S.pc.close(); S.pc = null;
   S.lan && S.lan.close(); S.lan = null; video.srcObject = null; S.stream = null; S.lastTs = 0;
   video.hidden = false; dcanvas.hidden = true; $('bPreset').disabled = $('bFps').disabled = $('bRes').disabled = false;
   S.mode = null; S.audioOn = false; $('bAudio').textContent = '🔇'; video.muted = true; onPhoneMsg.warned = false;

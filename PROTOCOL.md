@@ -36,7 +36,9 @@ Tried `wss://0.peerjs.com/peerjs?key=peerjs`; both ids registered (`OPEN`) but O
 ## 3. Media
 Phone sends one video track (H.264 default; the web app calls `setCodecPreferences` putting H.264 first, or AV1/H.265 first when "Best available" is selected and `RTCRtpReceiver.getCapabilities` lists them) and optionally an audio track (Opus).
 
-## 4. Data channel `input` (JSON text frames)
+## 4. Data channels (JSON text frames)
+The phone creates **two** channels: `input` (reliable, ordered; everything) and `input-fast` (unordered, `maxRetransmits:0`). The web app sends `touch` with `a:'move'` and `pad` messages over `input-fast` when it is open (falling back to `input`); all other messages use `input`. The phone must accept the same JSON on both channels and may send its messages on `input`.
+
 
 Phone → web:
 * `{t:'hello', name, codecs:[...]}` — send on open.
