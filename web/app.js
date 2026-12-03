@@ -39,6 +39,8 @@ const S = {
   recorder: null, chunks: [], lock: false, edit: false, pressed: new Set(),
   lastBytes: 0, lastTs: 0, phone: {}, lan: null, audioOn: false,
   rot: 0, vw: 0, vh: 0, phoneRot: null, blackout: false,
+  orient: ['auto', 'portrait', 'landscape'].includes(store.get('orient', 'auto')) ? store.get('orient', 'auto') : 'auto',
+  pipWin: null, pipFallback: null,
 };
 const video = $('video'), dcanvas = $('dcanvas');
 const surface = () => (S.mode === 'lan' ? dcanvas : video);
@@ -61,7 +63,7 @@ function contentRect() {
 /* Map a visual point in the AABB (0..1) back to phone/video-normalized x,y. CSS rotate() is clockwise. */
 function visToPhone(vx, vy) {
   vx = clamp(vx); vy = clamp(vy);
-  switch (S.rot) {
+  switch (effectiveRot()) {
     case 90:  return { x: vy, y: 1 - vx };
     case 180: return { x: 1 - vx, y: 1 - vy };
     case 270: return { x: 1 - vy, y: vx };
@@ -69,45 +71,79 @@ function visToPhone(vx, vy) {
   }
 }
 function phoneToVis(x, y) {
-  switch (S.rot) {
+  switch (effectiveRot()) {
     case 90:  return { x: 1 - y, y: x };
     case 180: return { x: 1 - x, y: 1 - y };
     case 270: return { x: y, y: 1 - x };
     default:  return { x, y };
   }
 }
+/* Auto: native aspect. Portrait/Landscape force a tall/wide view; rotate 90° if the stream does not already match. Manual ↻ adds on top. */
+function baseOrientRot() {
+  const { vw, vh } = nativeSize();
+  const tall = vh > vw;
+  if (S.orient === 'portrait' && !tall) return 90;
+  if (S.orient === 'landscape' && tall) return 90;
+  return 0;
+}
+function effectiveRot() {
+  const manual = [0, 90, 180, 270].includes(+S.rot) ? +S.rot : 0;
+  return (baseOrientRot() + manual) % 360;
+}
 const norm = e => {
   const r = contentRect();
   return visToPhone((e.clientX - r.left) / (r.width || 1), (e.clientY - r.top) / (r.height || 1));
 };
-/* Size #surf to the native aspect and CSS-rotate it so the picture still fits the stage. Manual only; default 0. */
+function stageSize() {
+  if (S.pipWin && !S.pipWin.closed) return { w: S.pipWin.innerWidth || 1, h: S.pipWin.innerHeight || 1 };
+  const stage = $('stage');
+  return { w: (stage && stage.clientWidth) || 1, h: (stage && stage.clientHeight) || 1 };
+}
+/* Size #surf to the native aspect and CSS-rotate it so the picture still fits the stage (or the PiP window). */
 function applyRotation() {
-  const surf = $('surf'), stage = $('stage');
-  if (!surf || !stage) return;
+  const surf = $('surf');
+  if (!surf) return;
+  if (![0, 90, 180, 270].includes(+S.rot)) S.rot = 0;
   const { vw, vh } = nativeSize();
-  const rot = S.rot = [0, 90, 180, 270].includes(+S.rot) ? +S.rot : 0;
-  const sw = stage.clientWidth || 1, sh = stage.clientHeight || 1;
+  const rot = effectiveRot();
+  const { w: sw, h: sh } = stageSize();
   const dw = rot % 180 === 0 ? vw : vh, dh = rot % 180 === 0 ? vh : vw;
   const sc = Math.min(sw / dw, sh / dh);
   surf.style.width = (vw * sc) + 'px';
   surf.style.height = (vh * sc) + 'px';
   surf.style.transform = rot ? 'rotate(' + rot + 'deg)' : 'none';
   const btn = $('bRot');
-  if (btn) { btn.textContent = '↻ ' + rot + '°'; btn.title = 'Rotate view (R) — currently ' + rot + '° clockwise. Does not change the stream.'; }
+  if (btn) { btn.textContent = '↻ ' + rot + '°'; btn.title = 'Rotate view (R) — ' + rot + '° clockwise (orientation ' + (S.orient || 'auto') + ' + manual). Does not change the stream.'; }
   positionLayer();
+  if (S.pipWin && !S.pipWin.closed) sizePipWindow();
 }
 function cycleRot() {
-  S.rot = (S.rot + 90) % 360;
+  S.rot = (([0, 90, 180, 270].includes(+S.rot) ? +S.rot : 0) + 90) % 360;
   applyRotation();
   persistRot();
-  toast('View rotated ' + S.rot + '°');
+  toast('View rotated ' + effectiveRot() + '°');
 }
 function persistRot() {
+  store.set('orient', S.orient);
   const list = store.get('devices', []);
   const k = currentDeviceKey();
   if (!k) return;
   const i = list.findIndex(x => deviceKey(x) === k);
-  if (i >= 0) { list[i].rot = S.rot; store.set('devices', list); }
+  if (i >= 0) { list[i].rot = S.rot; list[i].orient = S.orient; store.set('devices', list); }
+}
+function setOrient(mode, silent) {
+  if (!['auto', 'portrait', 'landscape'].includes(mode)) mode = 'auto';
+  S.orient = mode;
+  store.set('orient', mode);
+  syncOrientUI();
+  applyRotation();
+  persistRot();
+  if (!silent) toast(mode === 'auto' ? 'Orientation: Auto (follows the phone)' : ('Orientation: ' + mode[0].toUpperCase() + mode.slice(1)));
+}
+function syncOrientUI() {
+  document.querySelectorAll('#orientHome button, #orientBar button, .pip-orient button').forEach(b => {
+    b.classList.toggle('on', b.dataset.orient === S.orient);
+  });
 }
 function deviceKey(x) { return x.kind === 'lan' ? (x.host + ':' + x.port) : ('rtc:' + x.code); }
 function currentDeviceKey() {
@@ -119,6 +155,8 @@ function loadSavedRot() {
   const k = currentDeviceKey();
   const d = (store.get('devices', []) || []).find(x => deviceKey(x) === k);
   S.rot = (d && [0, 90, 180, 270].includes(+d.rot)) ? +d.rot : 0;
+  if (d && ['auto', 'portrait', 'landscape'].includes(d.orient)) S.orient = d.orient;
+  syncOrientUI();
   applyRotation();
 }
 function applyPhoneSize(m) {
@@ -408,7 +446,7 @@ function teardown(keepUi) {
   S.lan && S.lan.close(); S.lan = null; video.srcObject = null; S.stream = null; S.lastTs = 0;
   video.hidden = false; dcanvas.hidden = true; $('bPreset').disabled = $('bFps').disabled = $('bRes').disabled = false;
   S.mode = null; S.audioOn = false; $('bAudio').textContent = '🔇'; video.muted = true; onPhoneMsg.warned = false;
-  $('vlayer').hidden = true; S.edit = false; S.rot = 0; S.vw = 0; S.vh = 0; S.phoneRot = null; S.blackout = false; applyRotation(); setBlackout(false, { fromPhone: true });
+  $('vlayer').hidden = true; S.edit = false; S.rot = 0; S.vw = 0; S.vh = 0; S.phoneRot = null; S.blackout = false; closePip(true); applyRotation(); setBlackout(false, { fromPhone: true });
 }
 function endSession() { teardown(); show('home'); renderDevices(); }
 function sendQuality() {
@@ -506,7 +544,7 @@ function camMove(dx, dy) {
   if (!cam.on) camStart(); const r = contentRect(), k = layout.camera.sens;
   const dvx = dx * k / (r.width || 1), dvy = dy * k / (r.height || 1);
   let px, py;
-  switch (S.rot) {
+  switch (effectiveRot()) {
     case 90:  px = dvy; py = -dvx; break;
     case 180: px = -dvx; py = -dvy; break;
     case 270: px = -dvy; py = dvx; break;
@@ -539,6 +577,9 @@ window.addEventListener('keydown', e => {
   }
   if ((e.code === 'KeyB' || e.key === 'b' || e.key === 'B') && !e.ctrlKey && !e.metaKey && !e.altKey && !(gaming() && btnByCode()['KeyB'])) {
     e.preventDefault(); return toggleBlackout();
+  }
+  if ((e.code === 'KeyP' || e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey && !gaming()) {
+    e.preventDefault(); return togglePip();
   }
   if (S.edit) return;
   e.preventDefault();
@@ -600,7 +641,7 @@ function renderLayout() {
   layer.innerHTML = ''; const on = gaming() || (S.edit && S.mode === 'rtc'); layer.hidden = !on; layer.classList.toggle('edit', S.edit);
   if (!on) return;
   const j = document.createElement('div'); j.className = 'joy'; j.innerHTML = '<i></i>'; j.style.left = layout.joy.x * 100 + '%'; j.style.top = layout.joy.y * 100 + '%'; layer.appendChild(j);
-  wireDrag(j, p => { layout.joy.x = p.x; layout.joy.y = p.y; }, e => { if (S.edit) return; const r = j.getBoundingClientRect(); const mv = ev => { const R = r.width / 2; let vx = (ev.clientX - r.left - R) / R, vy = (ev.clientY - r.top - R) / R; const m = Math.hypot(vx, vy); if (m > 1) { vx /= m; vy /= m; } let x, y; switch (S.rot) { case 90: x = vy; y = -vx; break; case 180: x = -vx; y = -vy; break; case 270: x = -vy; y = vx; break; default: x = vx; y = vy; } joy.mouse = { x, y }; }; mv(e); const up = () => { joy.mouse = null; window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); }; window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); });
+  wireDrag(j, p => { layout.joy.x = p.x; layout.joy.y = p.y; }, e => { if (S.edit) return; const r = j.getBoundingClientRect(); const mv = ev => { const R = r.width / 2; let vx = (ev.clientX - r.left - R) / R, vy = (ev.clientY - r.top - R) / R; const m = Math.hypot(vx, vy); if (m > 1) { vx /= m; vy /= m; } let x, y; switch (effectiveRot()) { case 90: x = vy; y = -vx; break; case 180: x = -vx; y = -vy; break; case 270: x = -vy; y = vx; break; default: x = vx; y = vy; } joy.mouse = { x, y }; }; mv(e); const up = () => { joy.mouse = null; window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); }; window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); });
   layout.btns.forEach(b => {
     const el = document.createElement('div'); el.className = 'gb'; el.dataset.id = b.id; el.innerHTML = b.label + (b.code === 'Space' ? '<small>Space</small>' : ''); el.style.left = b.x * 100 + '%'; el.style.top = b.y * 100 + '%'; layer.appendChild(el);
     wireDrag(el, p => { b.x = p.x; b.y = p.y; }, () => { if (S.edit) return; virtDown(b); const up = () => { virtUp(b); window.removeEventListener('pointerup', up); }; window.addEventListener('pointerup', up); });
@@ -688,7 +729,7 @@ $('bProfile').onchange = e => applyProfile(e.target.value);
 function saveDevice(d) {
   const list = store.get('devices', []);
   const i = list.findIndex(x => deviceKey(x) === deviceKey(d));
-  const rec = Object.assign({ ts: Date.now(), profile: S.profile, rot: S.rot }, i >= 0 ? list[i] : {}, d, { rot: S.rot });
+  const rec = Object.assign({ ts: Date.now(), profile: S.profile, rot: S.rot, orient: S.orient }, i >= 0 ? list[i] : {}, d, { rot: S.rot, orient: S.orient });
   if (i >= 0) list[i] = rec; else list.unshift(rec); store.set('devices', list.slice(0, 12));
 }
 function renderDevices() {
@@ -699,7 +740,7 @@ function renderDevices() {
     row.innerHTML = `<div><b></b><span></span></div><div class="b"><button class="small">Connect</button><button class="small ghost">✕</button></div>`;
     row.querySelector('b').textContent = d.name; row.querySelector('span').textContent = (d.kind === 'lan' ? `LAN ${d.host}:${d.port}` : `Code ${d.code}`) + ' · ' + new Date(d.ts).toLocaleDateString();
     const [c, x] = row.querySelectorAll('button');
-    c.onclick = () => { S.profile = d.profile || 'desktop'; $('profileSel').value = S.profile; d.kind === 'lan' ? startLan(d.host, d.port, d.fp) : startRtc(d.code); };
+    c.onclick = () => { S.profile = d.profile || 'desktop'; $('profileSel').value = S.profile; if (d.orient) setOrient(d.orient, true); d.kind === 'lan' ? startLan(d.host, d.port, d.fp) : startRtc(d.code); };
     x.onclick = () => { const l = store.get('devices', []); l.splice(i, 1); store.set('devices', l); renderDevices(); };
     el.appendChild(row);
   });
@@ -709,11 +750,134 @@ $('lanHost').value = store.get('lanHost', ''); $('lanFp').value = store.get('lan
 $('btnTrust').onclick = () => { const h = $('lanHost').value.trim(); if (!h) return setMsg('Enter the phone IP first', true); window.open(`https://${h.includes(':') ? '[' + h + ']' : h}:${$('lanPort').value || 8765}/`, '_blank', 'noopener'); setMsg('Accept the certificate warning in the new tab, close it, then press Connect.'); };
 $('btnLan').onclick = () => { const h = $('lanHost').value.trim(); if (!h) return setMsg('Enter the phone IP', true); store.set('lanHost', h); store.set('lanFp', $('lanFp').value); S.profile = $('profileSel').value; startLan(h, +$('lanPort').value || 8765, $('lanFp').value); };
 
+
+/* ---------------- Picture-in-Picture ---------------- */
+function pipVisualSize(longSide) {
+  const { vw, vh } = nativeSize();
+  const rot = effectiveRot();
+  const visW = rot % 180 === 0 ? vw : vh, visH = rot % 180 === 0 ? vh : vw;
+  const long = longSide || 480;
+  if (visW >= visH) return { w: long, h: Math.max(160, Math.round(long * visH / visW)) };
+  return { w: Math.max(160, Math.round(long * visW / visH)), h: long };
+}
+function sizePipWindow() {
+  if (!S.pipWin || S.pipWin.closed) return;
+  const sz = pipVisualSize(Math.max(S.pipWin.innerWidth, S.pipWin.innerHeight, 360));
+  try { S.pipWin.resizeTo(sz.w, sz.h); } catch {}
+}
+function pipBtnState(on) {
+  const b = $('bPip');
+  if (b) { b.classList.toggle('on', !!on); b.lastChild && (b.lastChild.nodeType === 3) && (b.lastChild.textContent = on ? ' Pop in' : ' Pop out'); }
+}
+async function togglePip() {
+  if ((S.pipWin && !S.pipWin.closed) || document.pictureInPictureElement) return closePip();
+  if (!S.mode) return toast('Connect to a phone first');
+  if (window.documentPictureInPicture && documentPictureInPicture.requestWindow) {
+    try {
+      const sz = pipVisualSize(480);
+      const win = await documentPictureInPicture.requestWindow({ width: sz.w, height: sz.h });
+      setupDocPip(win);
+      return;
+    } catch (e) {
+      console.warn('Document PiP failed, trying video PiP', e);
+    }
+  }
+  const el = surface();
+  if (document.pictureInPictureEnabled && el && typeof el.requestPictureInPicture === 'function') {
+    try {
+      await startVideoPip();
+      return;
+    } catch (e) {
+      console.warn('video PiP failed', e);
+      return toast('Could not open the pop-out window');
+    }
+  }
+  toast('Picture-in-Picture isn’t supported in this browser. Try Chrome or Edge.');
+}
+function setupDocPip(win) {
+  S.pipWin = win;
+  const doc = win.document;
+  doc.title = 'RemotePlay';
+  doc.documentElement.style.height = '100%';
+  Object.assign(doc.body.style, { margin: '0', height: '100%', background: '#000', overflow: 'hidden', color: '#e8eaf0', fontFamily: 'system-ui,sans-serif' });
+  [...document.querySelectorAll('style, link[rel="stylesheet"]')].forEach(n => doc.head.appendChild(n.cloneNode(true)));
+  const wrap = doc.createElement('div');
+  wrap.id = 'pipStage';
+  Object.assign(wrap.style, { position: 'fixed', inset: '0', display: 'grid', placeItems: 'center', background: '#000' });
+  const bar = doc.createElement('div');
+  bar.className = 'bar-in pip-bar';
+  bar.style.cssText = 'position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:2;display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center;background:#14161dee;border:1px solid #262a36;border-radius:12px;padding:6px';
+  bar.innerHTML = '<div class="seg compact pip-orient" role="radiogroup" aria-label="Orientation">' +
+    '<button type="button" data-orient="auto">Auto</button><button type="button" data-orient="portrait">Portrait</button><button type="button" data-orient="landscape">Landscape</button></div>' +
+    '<button type="button" id="pipRot">↻</button><button type="button" id="pipClose">Pop in</button>';
+  wrap.appendChild(bar);
+  const surf = $('surf');
+  const home = surf.parentElement;
+  wrap.appendChild(surf);
+  doc.body.appendChild(wrap);
+  const ph = $('pipPlaceholder'); if (ph) ph.hidden = false;
+  pipBtnState(true);
+  syncOrientUI();
+  applyRotation();
+  bar.querySelectorAll('[data-orient]').forEach(b => b.addEventListener('click', () => setOrient(b.dataset.orient)));
+  bar.querySelector('#pipRot').onclick = cycleRot;
+  bar.querySelector('#pipClose').onclick = () => closePip();
+  const fwd = type => (e) => { window.dispatchEvent(new KeyboardEvent(type, { key: e.key, code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey, bubbles: true })); if (['KeyP','KeyR','KeyB'].includes(e.code) || e.key === '`') e.preventDefault(); };
+  win.addEventListener('keydown', fwd('keydown'));
+  win.addEventListener('keyup', fwd('keyup'));
+  win.addEventListener('resize', () => applyRotation());
+  win.addEventListener('pagehide', () => { if (surf && home) home.insertBefore(surf, home.firstChild); if (ph) ph.hidden = true; S.pipWin = null; pipBtnState(false); applyRotation(); });
+  toast('Popped out — controls and touch work in the new window (Chrome/Edge Document PiP)');
+}
+async function startVideoPip() {
+  const el = surface();
+  const rot = effectiveRot();
+  if (rot === 0) {
+    el.autoplay = true; el.muted = !!video.muted;
+    await el.requestPictureInPicture();
+  } else {
+    const { vw, vh } = nativeSize();
+    const visW = rot % 180 === 0 ? vw : vh, visH = rot % 180 === 0 ? vh : vw;
+    const c = document.createElement('canvas'); c.width = visW; c.height = visH;
+    const g = c.getContext('2d');
+    const tick = () => {
+      if (!document.pictureInPictureElement) return;
+      g.save(); g.translate(visW / 2, visH / 2); g.rotate(rot * Math.PI / 180); g.drawImage(el, -vw / 2, -vh / 2, vw, vh); g.restore();
+      S.pipRaf = requestAnimationFrame(tick);
+    };
+    const v = document.createElement('video'); v.muted = true; v.autoplay = true; v.playsInline = true; v.srcObject = c.captureStream(30);
+    await v.play();
+    S.pipFallback = v;
+    tick();
+    await v.requestPictureInPicture();
+  }
+  pipBtnState(true);
+  toast('Popped out — this fallback window is view-only. Chrome or Edge can pop out a window that still takes input.');
+  const onLeave = () => { pipBtnState(false); if (S.pipRaf) cancelAnimationFrame(S.pipRaf); S.pipFallback = null; video.removeEventListener('leavepictureinpicture', onLeave); };
+  video.addEventListener('leavepictureinpicture', onLeave);
+  if (S.pipFallback) S.pipFallback.addEventListener('leavepictureinpicture', onLeave);
+}
+function closePip(quiet) {
+  try { if (S.pipWin && !S.pipWin.closed) S.pipWin.close(); } catch {}
+  S.pipWin = null;
+  try { if (document.pictureInPictureElement) document.exitPictureInPicture(); } catch {}
+  if (S.pipRaf) cancelAnimationFrame(S.pipRaf);
+  S.pipFallback = null;
+  const surf = $('surf'), stage = $('stage');
+  if (surf && stage && surf.parentElement !== stage) stage.insertBefore(surf, stage.firstChild);
+  const ph = $('pipPlaceholder'); if (ph) ph.hidden = true;
+  pipBtnState(false);
+  applyRotation();
+  if (!quiet) toast('Pop-out closed');
+}
+
 /* session bar */
 $('bEnd').onclick = endSession; $('bShot').onclick = screenshot; $('bRec').onclick = toggleRec; $('bClip').onclick = sendClip; $('bAudio').onclick = toggleAudio;
 $('bFile').onclick = () => $('fileIn').click(); $('fileIn').onchange = e => e.target.files[0] && sendFile(e.target.files[0]);
 $('bFull').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('stage').requestFullscreen?.();
-$('bLock').onclick = toggleLock; $('bEdit').onclick = toggleEdit; $('bRot').onclick = cycleRot; $('bBlack').onclick = toggleBlackout;
+$('bLock').onclick = toggleLock; $('bEdit').onclick = toggleEdit; $('bRot').onclick = cycleRot; $('bBlack').onclick = toggleBlackout; $('bPip').onclick = togglePip;
+document.querySelectorAll('#orientHome button, #orientBar button').forEach(b => b.addEventListener('click', () => setOrient(b.dataset.orient)));
+syncOrientUI();
 $('bOverlay').onclick = () => { $('overlay').hidden = !$('overlay').hidden; $('bOverlay').classList.toggle('on', !$('overlay').hidden); };
 $('bPad').onclick = () => { $('vpad').hidden = !$('vpad').hidden; $('bPad').classList.toggle('on', !$('vpad').hidden); };
 ['bPreset', 'bFps', 'bRes'].forEach(id => $(id).onchange = sendQuality);
@@ -732,6 +896,6 @@ $('sSave').onclick = () => { Object.assign(settings, { sig: $('sSig').value, ws:
 function badge() { $('sigBadge').textContent = settings.sig === 'own' ? 'Signaling: own server' : 'Signaling: public relay (ntfy)'; }
 badge(); drawQr(); renderDevices();
 // codecs info for debugging
-window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, norm, contentRect };
+window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect };
 const pc = params.get('code');
 if (/^\d{6}$/.test(pc || '')) { boxes.forEach((b, i) => b.value = pc[i]); setTimeout(() => go(pc), 300); }

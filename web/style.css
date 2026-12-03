@@ -65,3 +65,16 @@ dialog .row{margin-top:18px;justify-content:flex-end}
 .vlayer .gb{position:absolute;transform:translate(-50%,-50%);border-radius:50%;background:#ffffff1c;border:1.5px solid #fff4;display:grid;place-items:center;font-weight:700;font-size:13px;color:#fff;text-align:center;line-height:1}.vlayer .gb small{display:block;font-weight:500;opacity:.7;font-size:9px}.vlayer .gb.p{background:var(--ac)}
 .vlayer.edit .joy,.vlayer.edit .gb{outline:2px dashed var(--ac);cursor:move}.vlayer.edit::after{content:"Editing layout — drag controls, then press ✏️ again to save";position:absolute;top:70px;left:50%;transform:translateX(-50%);background:var(--ac);padding:4px 12px;border-radius:99px;font-size:12px;white-space:nowrap}
 [hidden]{display:none!important}
+
+.orient-block{margin:0 auto 16px;max-width:420px;text-align:center}
+.seg-lbl{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.1em;margin-bottom:8px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel2);vertical-align:middle}
+.seg button{border:0;border-radius:0;background:transparent;padding:8px 16px;font-weight:600;font-size:13px;color:var(--tx)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff}
+.seg.compact button{padding:6px 10px;font-size:12px}
+.pip-btn{display:inline-flex!important;align-items:center;gap:6px;white-space:nowrap}
+#orientHome,#orientBar{display:inline-flex!important}
+.pip-ph{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:16px;text-align:center;padding:40px;pointer-events:none}
+.pip-ph[hidden]{display:none!important}
+@media(max-width:760px){.seg button{padding:8px 12px}#bPip,.pip-btn{display:inline-flex!important}}
