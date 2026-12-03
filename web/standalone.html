@@ -44,15 +44,24 @@ h3{margin:0 0 6px;font-size:16px}.muted{color:var(--mut)}.foot{text-align:center
 .devices{display:flex;flex-direction:column;gap:8px;margin-top:10px}.dev{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--panel2);border:1px solid var(--line);border-radius:12px}
 .dev b{display:block}.dev span{color:var(--mut);font-size:12px}.dev .b{display:flex;gap:6px}
 .pill{font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:3px 10px}
-.stage{position:fixed;inset:0;background:#000;display:grid;place-items:center;overflow:hidden}
+.stage{position:fixed;inset:0;background:#000;display:grid;grid-template-rows:auto 1fr;overflow:hidden}
+.view{position:relative;min-height:0;display:grid;place-items:center;overflow:hidden;background:#000}
 #surf{position:relative;transform-origin:center center;overflow:hidden;background:#000;cursor:crosshair}
 #surf #video,#surf #dcanvas{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;background:#000;cursor:crosshair;touch-action:none}
 #surf #vlayer{position:absolute;inset:0;width:auto;height:auto;left:0;top:0}
 .connecting{position:absolute;inset:0;display:flex;flex-direction:column;gap:16px;align-items:center;justify-content:center;background:#0b0c10ee;transition:opacity .4s}.connecting.hide{opacity:0;pointer-events:none}
 .spinner{width:38px;height:38px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--ac);animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
-.bar{position:absolute;top:0;left:0;right:0;display:flex;justify-content:center;padding:10px;transform:translateY(-70%);opacity:.0;transition:.25s;pointer-events:auto}
-.bar:hover,.bar.show{transform:none;opacity:1}.bar::before{content:"";position:absolute;top:0;left:0;right:0;height:14px}
+/* Windowed: toolbar is docked above the video and never covers it. */
+.bar{position:relative;z-index:3;display:flex;justify-content:center;padding:8px 10px;background:#0b0c10;border-bottom:1px solid var(--line);pointer-events:auto}
 .bar-in{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center;background:#14161dee;backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:14px;padding:8px 10px;box-shadow:0 10px 40px #000a}
+.bar-handle{display:none}
+/* Fullscreen: overlay auto-hides so the top of the picture can be tapped. */
+.stage.fs,.stage:fullscreen,.stage:-webkit-full-screen{grid-template-rows:1fr}
+.stage.fs .view,.stage:fullscreen .view,.stage:-webkit-full-screen .view{grid-row:1}
+.stage.fs .bar,.stage:fullscreen .bar,.stage:-webkit-full-screen .bar{position:absolute;top:0;left:0;right:0;background:transparent;border:0;padding:10px;transform:translateY(-110%);opacity:0;pointer-events:none;transition:transform .25s,opacity .25s;z-index:8}
+.stage.fs .bar.show,.stage.fs .bar:hover,.stage:fullscreen .bar.show,.stage:fullscreen .bar:hover,.stage:-webkit-full-screen .bar.show,.stage:-webkit-full-screen .bar:hover{transform:none;opacity:1;pointer-events:auto}
+.stage.fs .bar-handle,.stage:fullscreen .bar-handle,.stage:-webkit-full-screen .bar-handle{display:flex;align-items:center;justify-content:center;position:absolute;top:0;right:16px;z-index:9;width:36px;height:22px;padding:0;border-radius:0 0 10px 10px;background:#14161dee;border:1px solid var(--line);border-top:0;color:var(--tx);font-size:14px;pointer-events:auto;cursor:pointer}
+.stage.fs .bar.show~.view .bar-handle,.stage:fullscreen .bar.show~.view .bar-handle{opacity:.35}
 .bar-in button,.bar-in select{padding:6px 10px;font-size:13px}.bar-in button.on{background:var(--ac);border-color:var(--ac)}.devname{font-weight:600;margin:0 8px;font-size:14px}
 .overlay{position:absolute;left:14px;bottom:14px;background:#0009;backdrop-filter:blur(8px);border:1px solid #fff2;border-radius:12px;padding:10px 14px;font:12px ui-monospace,Menlo,monospace;display:grid;grid-template-columns:auto auto;gap:2px 16px;pointer-events:none}.overlay b{color:#9fb0ff}.heat{grid-column:1/3;color:#ffb067}
 .toast{position:absolute;bottom:26px;left:50%;transform:translate(-50%,20px);background:#14161df5;border:1px solid var(--line);padding:9px 16px;border-radius:99px;opacity:0;transition:.3s;pointer-events:none}.toast.show{opacity:1;transform:translate(-50%,0)}
@@ -159,22 +168,6 @@ dialog .row{margin-top:18px;justify-content:flex-end}
 
 <main id="session" class="screen">
   <div id="stage" class="stage">
-    <div id="surf">
-      <video id="video" autoplay playsinline muted></video>
-      <canvas id="dcanvas" hidden></canvas>
-      <div id="vlayer" class="vlayer" hidden></div>
-    </div>
-    <div id="connecting" class="connecting" role="status" aria-live="polite"><div class="spinner"></div><div id="connText">Waiting for phone…</div><div class="connbtns"><button id="btnRetry" class="primary">Retry</button><button id="btnCancel" class="ghost">Cancel</button></div></div>
-    
-    <div id="vpad" class="vpad" hidden>
-      <div class="stick" id="stickL"><i></i></div><div class="stick" id="stickR"><i></i></div>
-      <div class="dpad"><b data-b="12">▲</b><b data-b="14">◀</b><b data-b="15">▶</b><b data-b="13">▼</b></div>
-      <div class="abxy"><b data-b="3">Y</b><b data-b="2">X</b><b data-b="1">B</b><b data-b="0">A</b></div>
-      <div class="shoulders"><b data-b="4">LB</b><b data-b="6">LT</b><b data-b="5">RB</b><b data-b="7">RT</b></div>
-      <div class="mid"><b data-b="8">⧉</b><b data-b="9">☰</b></div>
-    </div>
-    <div id="overlay" class="overlay" hidden><div>FPS <b id="oFps">–</b></div><div>Latency <b id="oLat">–</b></div><div>Bitrate <b id="oBr">–</b></div><div>Temp <b id="oTemp">–</b></div><div>Codec <b id="oCodec">–</b></div><div>Battery <b id="oBat">–</b></div><div id="oHeat" class="heat" hidden>🔥 Phone is hot</div></div>
-    <div id="toast" class="toast"></div>
     <div id="bar" class="bar">
       <div class="bar-in">
         <span id="devName" class="devname">Phone</span>
@@ -207,10 +200,29 @@ dialog .row{margin-top:18px;justify-content:flex-end}
         <button id="bEnd" class="danger" title="Disconnect">Disconnect</button>
       </div>
     </div>
+    <div id="view" class="view">
+      <button type="button" id="barHandle" class="bar-handle" title="Show toolbar" hidden>▾</button>
+    <div id="surf">
+      <video id="video" autoplay playsinline muted></video>
+      <canvas id="dcanvas" hidden></canvas>
+      <div id="vlayer" class="vlayer" hidden></div>
+    </div>
+    <div id="connecting" class="connecting" role="status" aria-live="polite"><div class="spinner"></div><div id="connText">Waiting for phone…</div><div class="connbtns"><button id="btnRetry" class="primary">Retry</button><button id="btnCancel" class="ghost">Cancel</button></div></div>
+    
+    <div id="vpad" class="vpad" hidden>
+      <div class="stick" id="stickL"><i></i></div><div class="stick" id="stickR"><i></i></div>
+      <div class="dpad"><b data-b="12">▲</b><b data-b="14">◀</b><b data-b="15">▶</b><b data-b="13">▼</b></div>
+      <div class="abxy"><b data-b="3">Y</b><b data-b="2">X</b><b data-b="1">B</b><b data-b="0">A</b></div>
+      <div class="shoulders"><b data-b="4">LB</b><b data-b="6">LT</b><b data-b="5">RB</b><b data-b="7">RT</b></div>
+      <div class="mid"><b data-b="8">⧉</b><b data-b="9">☰</b></div>
+    </div>
+    <div id="overlay" class="overlay" hidden><div>FPS <b id="oFps">–</b></div><div>Latency <b id="oLat">–</b></div><div>Bitrate <b id="oBr">–</b></div><div>Temp <b id="oTemp">–</b></div><div>Codec <b id="oCodec">–</b></div><div>Battery <b id="oBat">–</b></div><div id="oHeat" class="heat" hidden>🔥 Phone is hot</div></div>
+    <div id="toast" class="toast"></div>
     <button type="button" id="soundPrompt" class="sound-prompt" hidden>Click to enable sound</button>
     <div id="pipPlaceholder" class="pip-ph" hidden>Playing in a pop-out window. Close it or press <b>Pop out</b> again to return.</div>
     <div id="drop" class="drop" hidden>Drop file to send to phone</div>
     <input type="file" id="fileIn" hidden>
+    </div>
   </div>
 </main>
 
@@ -2668,8 +2680,8 @@ const norm = e => {
 };
 function stageSize() {
   if (S.pipWin && !S.pipWin.closed) return { w: S.pipWin.innerWidth || 1, h: S.pipWin.innerHeight || 1 };
-  const stage = $('stage');
-  return { w: (stage && stage.clientWidth) || 1, h: (stage && stage.clientHeight) || 1 };
+  const box = $('view') || $('stage');
+  return { w: (box && box.clientWidth) || 1, h: (box && box.clientHeight) || 1 };
 }
 /* Size #surf to the native aspect and CSS-rotate it so the picture still fits the stage (or the PiP window). */
 function applyRotation() {
@@ -3640,8 +3652,8 @@ function closePip(quiet) {
   try { if (document.pictureInPictureElement) document.exitPictureInPicture(); } catch {}
   if (S.pipRaf) cancelAnimationFrame(S.pipRaf);
   S.pipFallback = null;
-  const surf = $('surf'), stage = $('stage');
-  if (surf && stage && surf.parentElement !== stage) stage.insertBefore(surf, stage.firstChild);
+  const surf = $('surf'), home = $('view') || $('stage');
+  if (surf && home && surf.parentElement !== home) home.insertBefore(surf, home.firstChild);
   const ph = $('pipPlaceholder'); if (ph) ph.hidden = true;
   pipBtnState(false);
   applyRotation();
@@ -3662,8 +3674,38 @@ syncOrientUI();
 $('bOverlay').onclick = () => { $('overlay').hidden = !$('overlay').hidden; $('bOverlay').classList.toggle('on', !$('overlay').hidden); };
 $('bPad').onclick = () => { $('vpad').hidden = !$('vpad').hidden; $('bPad').classList.toggle('on', !$('vpad').hidden); };
 ['bPreset', 'bFps', 'bRes'].forEach(id => $(id).onchange = sendQuality);
+function isFs() { return !!document.fullscreenElement && (document.fullscreenElement === $('stage') || ($('stage') && $('stage').contains(document.fullscreenElement))); }
+function hideBar() {
+  if (!isFs()) return;
+  const bar = $('bar'), handle = $('barHandle');
+  if ((bar && bar.matches(':hover')) || (handle && handle.matches(':hover'))) { S.barT = setTimeout(hideBar, 2000); return; }
+  if (bar) bar.classList.remove('show');
+}
+function showBar(autoHide) {
+  const bar = $('bar'); if (!bar) return;
+  bar.classList.add('show');
+  clearTimeout(S.barT);
+  if (autoHide && isFs()) S.barT = setTimeout(hideBar, 2000);
+}
+function syncBarMode() {
+  const fs = isFs(), stage = $('stage'), handle = $('barHandle');
+  if (stage) stage.classList.toggle('fs', fs);
+  if (handle) handle.hidden = !fs;
+  if (!fs) { const bar = $('bar'); if (bar) bar.classList.remove('show'); clearTimeout(S.barT); }
+  else showBar(true);
+  applyRotation();
+}
+document.addEventListener('fullscreenchange', syncBarMode);
 const stage = $('stage');
-stage.addEventListener('mousemove', e => $('bar').classList.toggle('show', e.clientY < 70));
+stage.addEventListener('mousemove', e => {
+  if (!isFs()) return;
+  const view = $('view') || stage;
+  const top = view.getBoundingClientRect().top;
+  if (e.clientY - top <= 10) showBar(true);
+});
+const barEl = $('bar');
+if (barEl) barEl.addEventListener('mousemove', () => { if (isFs()) showBar(true); });
+if ($('barHandle')) $('barHandle').onclick = e => { e.stopPropagation(); if ($('bar').classList.contains('show')) hideBar(); else showBar(true); };
 stage.addEventListener('dragover', e => { e.preventDefault(); $('drop').hidden = false; });
 stage.addEventListener('dragleave', () => $('drop').hidden = true);
 stage.addEventListener('drop', e => { e.preventDefault(); $('drop').hidden = true; [...e.dataTransfer.files].forEach(sendFile); });
@@ -3682,7 +3724,7 @@ initRelease();
 function badge() { $('sigBadge').textContent = settings.sig === 'own' ? 'Signaling: own server' : 'Signaling: public relay (ntfy)'; }
 badge(); drawQr(); renderDevices();
 // codecs info for debugging
-window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect };
+if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect };
 const pc = params.get('code');
 if (/^\d{6}$/.test(pc || '')) { boxes.forEach((b, i) => b.value = pc[i]); setTimeout(() => go(pc), 300); try { history.replaceState(null, '', location.pathname); } catch {} }
 </script>
