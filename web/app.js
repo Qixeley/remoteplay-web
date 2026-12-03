@@ -1,8 +1,8 @@
 'use strict';
 /* RemotePlay web client. See ../PROTOCOL.md for the wire contract. */
 /* ---- Release constants (edit here) ---- */
-const APP_VERSION = '1.1.2';
-const APK_URL = 'https://gofile.io/d/xUFFYPwC'; // <- put the final APK download link here
+const APP_VERSION = '1.1.3';
+const APK_URL = 'https://gofile.io/d/2PJsZA52'; // <- put the final APK download link here
 const WAIT_PHONE_MS = 60000, WAIT_APPROVE_MS = 35000, WAIT_MEDIA_MS = 25000;
 const $ = id => document.getElementById(id);
 const dbg = (...a) => { if (/[?&]debug\b/.test(location.search)) console.log('[RemotePlay]', ...a); };
@@ -78,7 +78,7 @@ const S = {
   mode: null,        // 'rtc' | 'lan'
   profile: 'desktop', pc: null, dc: null, sig: null, stream: null, code: null,
   recorder: null, chunks: [], lock: false, edit: false, pressed: new Set(),
-  lastBytes: 0, lastTs: 0, phone: {}, lan: null, audioOn: !!store.get('audioOn', true), vol: Math.min(1, Math.max(0, +store.get('vol', 1) || 0)),
+  lastBytes: 0, lastTs: 0, phone: {}, lan: null, audioOn: !!store.get('audioOn', true), vol: Math.min(1, Math.max(0, +store.get('vol', 1) || 0)), audioAvailable: true,
   rot: 0, vw: 0, vh: 0, phoneRot: null, blackout: false,
   orient: ['auto', 'portrait', 'landscape'].includes(store.get('orient', 'auto')) ? store.get('orient', 'auto') : 'auto',
   pipWin: null, pipFallback: null,
@@ -493,7 +493,7 @@ function startRtc(code) {
 function bindChannel(dc) {
   S.dc = dc;
   dc.onopen = () => {
-    clearTimeout(S.waitT); clearTimeout(S.mediaT); clearTimeout(S.discT); $('connecting').classList.add('hide'); applyAudio(); tryPlay(); toast('Connected');
+    clearTimeout(S.waitT); clearTimeout(S.mediaT); clearTimeout(S.discT); $('connecting').classList.add('hide'); applyAudio(); tryPlay(); if (S.audioOn) sendInput({ t: 'audio', on: true }); toast('Connected');
     applyProfile(S.profile, true); startLoops();
     S.sig && setTimeout(() => S.sig && S.sig.close(), 1000);
   };
@@ -507,6 +507,7 @@ function onPhoneMsg(m) {
     S.phone.name = m.name; S.phone.codecs = m.codecs; $('devName').textContent = m.name || 'Phone';
     applyPhoneSize(m);
     saveDevice({ kind: 'rtc', code: S.code, name: m.name || 'Android phone' });
+    if (m.caps && m.caps.audio === false) setAudioAvailable(false);
   } else if (m.t === 'stats') {
     Object.assign(S.phone, m);
     applyPhoneSize(m);
@@ -515,6 +516,9 @@ function onPhoneMsg(m) {
     $('oBat').textContent = m.battery != null ? m.battery + '%' : '–';
     $('oHeat').hidden = !(temp >= 42);
     if (temp >= 42 && !onPhoneMsg.warned) { onPhoneMsg.warned = true; toast('🔥 Phone is getting hot (' + temp.toFixed(0) + '°C)', 4000); }
+  } else if (m.t === 'audio' || m.type === 'audio') {
+    if (m.available != null) setAudioAvailable(!!m.available);
+    if (m.on != null) setAudio(!!m.on, { fromPhone: true });
   } else if ((m.t === 'blackout' || m.type === 'blackout') && m.on != null) {
     setBlackout(!!m.on, { fromPhone: true });
   } else if ((m.t === 'clip' || m.t === 'clipboard') && (m.text != null || m.content != null)) {
@@ -644,7 +648,7 @@ function teardown(keepUi) {
   S.sig && S.sig.close(); S.sig = null; S.dc && S.dc.close(); S.dc = null; S.fast && S.fast.close(); S.fast = null; S.pc && S.pc.close(); S.pc = null;
   S.lan && S.lan.close(); S.lan = null; video.srcObject = null; S.stream = null; S.lastTs = 0;
   video.hidden = false; dcanvas.hidden = true; $('bPreset').disabled = $('bFps').disabled = $('bRes').disabled = false;
-  S.mode = null; onPhoneMsg.warned = false; hideSoundPrompt(); video.muted = true;
+  S.mode = null; onPhoneMsg.warned = false; S.audioAvailable = true; hideSoundPrompt(); hideAudioNote(); video.muted = true;
   $('vlayer').hidden = true; S.edit = false; S.rot = 0; S.vw = 0; S.vh = 0; S.phoneRot = null; S.blackout = false; closePip(true); applyRotation(); setBlackout(false, { fromPhone: true });
 }
 function endSession() { teardown(); show('home'); renderDevices(); }
@@ -696,6 +700,16 @@ function hasRemoteAudio() {
 }
 function hideSoundPrompt() { const el = $('soundPrompt'); if (el) el.hidden = true; S.audioBlocked = false; }
 function showSoundPrompt() { const el = $('soundPrompt'); if (el) el.hidden = false; S.audioBlocked = true; }
+function hideAudioNote() { const el = $('audioNote'); if (el) el.hidden = true; }
+function setAudioAvailable(ok) {
+  S.audioAvailable = !!ok;
+  const el = $('audioNote');
+  if (el) {
+    el.hidden = !!ok;
+    el.textContent = 'Sound not available (allow Microphone on the phone, or this app blocks recording)';
+  }
+  applyAudio();
+}
 function applyAudio() {
   const on = !!S.audioOn;
   const vol = Math.min(1, Math.max(0, +S.vol || 0));
@@ -707,7 +721,10 @@ function applyAudio() {
   if (btn) {
     btn.textContent = on ? '🔊' : '🔇';
     btn.classList.toggle('on', on);
-    btn.title = on ? 'Mute phone sound (M)' : 'Unmute phone sound (M)';
+    btn.classList.toggle('warn', S.audioAvailable === false);
+    btn.title = S.audioAvailable === false
+      ? 'Sound not available (allow Microphone on the phone, or this app blocks recording)'
+      : (on ? 'Mute phone sound (M)' : 'Unmute phone sound (M)');
   }
   const sl = $('bVol');
   if (sl && document.activeElement !== sl) sl.value = String(Math.round(vol * 100));
@@ -724,14 +741,17 @@ function tryPlay() {
     showSoundPrompt();
   });
 }
-function setAudio(on) {
+function setAudio(on, opts) {
   S.audioOn = !!on;
   applyAudio();
-  if (S.mode === 'lan') { S.lan.cmd({ type: 'toggle_audio', enabled: S.audioOn }); if (S.audioOn && S.lan.ac) S.lan.ac.resume(); }
-  if (S.mode === 'rtc') sendInput({ t: 'audio', on: S.audioOn });
+  if (!(opts && opts.fromPhone)) {
+    if (S.mode === 'lan') { S.lan.cmd({ type: 'toggle_audio', enabled: S.audioOn }); if (S.audioOn && S.lan.ac) S.lan.ac.resume(); }
+    if (S.mode === 'rtc') sendInput({ t: 'audio', on: S.audioOn });
+  }
   if (S.audioOn) tryPlay();
   else hideSoundPrompt();
 }
+function sendMedia(a) { if (S.mode === 'rtc') sendInput({ t: 'media', a }); }
 function toggleAudio() { setAudio(!S.audioOn); }
 function setVolume(v) {
   S.vol = Math.min(1, Math.max(0, +v));
@@ -1125,6 +1145,9 @@ function closePip(quiet) {
 /* session bar */
 $('btnRetry').onclick = () => { const c = S.code; if (c) go(c); }; $('btnCancel').onclick = endSession;
 $('bEnd').onclick = endSession; $('bShot').onclick = screenshot; $('bRec').onclick = toggleRec; $('bClip').onclick = sendClip; $('bAudio').onclick = toggleAudio;
+if ($('bPrev')) $('bPrev').onclick = () => sendMedia('prev');
+if ($('bPlay')) $('bPlay').onclick = () => sendMedia('playpause');
+if ($('bNext')) $('bNext').onclick = () => sendMedia('next');
 if ($('bVol')) { $('bVol').value = String(Math.round((S.vol || 1) * 100)); $('bVol').addEventListener('input', e => setVolume((+e.target.value) / 100)); }
 if ($('soundPrompt')) $('soundPrompt').onclick = () => { setAudio(true); tryPlay(); };
 applyAudio();
