@@ -14,10 +14,12 @@ function extract(src, startRe, endRe) {
 
 const settings = { sig: 'ntfy', ntfy: 'https://ntfy.sh' };
 const rnd = n => Array.from(require('crypto').randomBytes(n), b => b.toString(16).padStart(2, '0')).join('');
-const { Signal, phoneRotDeg } = eval(
+const store = { _m: {}, get(k, d) { return k in this._m ? this._m[k] : d; }, set(k, v) { this._m[k] = v; } };
+const { Signal, phoneRotDeg, browserId, browserLabel } = eval(
+  extract(appJs, /^function browserId/m, /^\/\* ---------------- Profiles/m) + '\n' +
   extract(appJs, /^function phoneRotDeg/m, /^function applyPhoneSize/m) + '\n' +
   extract(appJs, /^class Signal /m, /^\/\* ---------------- WebRTC session/m) +
-  '\n({ Signal, phoneRotDeg })'
+  '\n({ Signal, phoneRotDeg, browserId, browserLabel })'
 );
 
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
@@ -77,6 +79,8 @@ async function testPollFallback() {
 
   const pair = await phone.waitType('pair', 15000);
   if (pair.type !== 'pair') throw new Error('expected pair');
+  if (!/^[0-9a-f]{16}$/i.test(pair.bid || '')) throw new Error('pair missing bid: ' + JSON.stringify(pair));
+  if (!pair.ua || !/ on /.test(pair.ua)) throw new Error('pair missing ua: ' + JSON.stringify(pair));
 
   const offerSdp = 'O'.repeat(3000) + '-end';
   const cid = 'c1', n = Math.ceil(offerSdp.length / 2800);
@@ -115,6 +119,8 @@ function testHelpers() {
     if (got !== out) throw new Error('phoneRotDeg(' + inR + ')=' + got + ' expected ' + out);
   }
   if (phoneRotDeg(undefined) != null) throw new Error('undefined rot');
+  const id = browserId(); if (!/^[0-9a-f]{16}$/i.test(id) || browserId() !== id) throw new Error('bid not stable');
+  const ua = browserLabel(); if (!/ on /.test(ua)) throw new Error('ua label: ' + ua);
 }
 
 (async () => {

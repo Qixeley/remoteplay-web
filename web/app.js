@@ -1,9 +1,9 @@
 'use strict';
 /* RemotePlay web client. See ../PROTOCOL.md for the wire contract. */
 /* ---- Release constants (edit here) ---- */
-const APP_VERSION = '1.1.0';
-const APK_URL = 'https://gofile.io/d/G7bxMJH4'; // <- put the final APK download link here
-const WAIT_PHONE_MS = 60000, WAIT_APPROVE_MS = 90000, WAIT_MEDIA_MS = 25000;
+const APP_VERSION = '1.1.1';
+const APK_URL = 'https://gofile.io/d/xUFFYPwC'; // <- put the final APK download link here
+const WAIT_PHONE_MS = 60000, WAIT_APPROVE_MS = 35000, WAIT_MEDIA_MS = 25000;
 const $ = id => document.getElementById(id);
 const dbg = (...a) => { if (/[?&]debug\b/.test(location.search)) console.log('[RemotePlay]', ...a); };
 const store = {
@@ -17,6 +17,42 @@ if (params.get('ws')) { settings.ws = params.get('ws'); settings.sig = 'own'; }
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const rnd = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, '0')).join('');
 const randCode = () => String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+
+/** Stable 16-hex browser id, persisted so the phone can "Allow & remember" this browser. */
+function browserId() {
+  let id = store.get('bid', '');
+  if (!/^[0-9a-f]{16}$/i.test(id)) { id = rnd(8); store.set('bid', id); }
+  return id;
+}
+/** Short label like "Chrome on Windows" / "Safari on iPhone" for the phone's Allow prompt. */
+function browserLabel() {
+  const nav = typeof navigator !== 'undefined' ? navigator : {};
+  const ua = nav.userAgent || '';
+  const brands = nav.userAgentData && nav.userAgentData.brands;
+  let browser = 'Browser';
+  if (brands && brands.length) {
+    const useful = brands.map(b => b.brand).filter(b => !/not.?a.?brand/i.test(b) && !/^Chromium$/i.test(b));
+    const name = useful[0] || '';
+    if (/Edg/i.test(name) || /Edge/i.test(name)) browser = 'Edge';
+    else if (/Opera|OPR/i.test(name)) browser = 'Opera';
+    else if (/Chrome/i.test(name)) browser = 'Chrome';
+    else if (name) browser = name;
+  } else if (/Edg\//.test(ua)) browser = 'Edge';
+  else if (/OPR\/|Opera/.test(ua)) browser = 'Opera';
+  else if (/Firefox\//.test(ua)) browser = 'Firefox';
+  else if (/CriOS\//.test(ua) || (/Chrome\//.test(ua) && !/Edg\//.test(ua))) browser = 'Chrome';
+  else if (/Safari\//.test(ua) && !/Chrome\//.test(ua)) browser = 'Safari';
+  const plat = ((nav.userAgentData && nav.userAgentData.platform) || '') + ' ' + ua;
+  let os = 'Unknown';
+  if (/CrOS|cros|Chromebook/i.test(plat)) os = 'ChromeOS';
+  else if (/iPhone/i.test(plat)) os = 'iPhone';
+  else if (/iPad/i.test(plat)) os = 'iPad';
+  else if (/Android/i.test(plat)) os = 'Android';
+  else if (/Win/i.test(plat)) os = 'Windows';
+  else if (/Mac OS|Macintosh|macOS/i.test(plat) && !/iPhone|iPad/i.test(plat)) os = 'macOS';
+  else if (/Linux/i.test(plat)) os = 'Linux';
+  return browser + ' on ' + os;
+}
 
 /* ---------------- Profiles & gaming layout ---------------- */
 const PROFILES = {
@@ -56,8 +92,8 @@ function conn(t) { const c = $('connecting'); c.classList.remove('failed'); $('c
 /* Stop the spinner and show a clear failure with Retry / Cancel (never spin forever). */
 function connFail(t) { clearTimeout(S.waitT); clearTimeout(S.mediaT); const c = $('connecting'); c.classList.remove('hide'); c.classList.add('failed'); $('connText').textContent = t; }
 function armWait(ms, msg) { clearTimeout(S.waitT); S.waitT = setTimeout(() => { if (S.mode === 'rtc' && !S.dc) connFail(msg); }, ms); }
-function onPending() { if (S.mode === 'rtc' && !S.dc) { conn('Waiting for you to approve this connection on the phone…'); armWait(WAIT_APPROVE_MS, 'The phone did not approve in time. Tap Retry and accept on the phone.'); } }
-function onDenied() { if (S.mode === 'rtc') connFail('The phone declined this connection. Check the code, then tap Retry.'); }
+function onPending() { if (S.mode === 'rtc' && !S.dc) { conn('Approve on your phone — the request expires in 30 seconds.'); armWait(WAIT_APPROVE_MS, 'The phone did not approve in time (30s). Tap Retry, then Allow on the phone.'); } }
+function onDenied() { if (S.mode === 'rtc') connFail('The phone declined this connection, or the 30-second request timed out. Tap Retry, then Allow on the phone.'); }
 
 /* Native picture size: prefer phone-reported w/h, else the media element's dimensions. */
 function nativeSize() {
@@ -221,7 +257,7 @@ class Signal {
     if (settings.sig === 'own') {
       const url = settings.ws || ((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
       this.ws = new WebSocket(url);
-      this.ws.onopen = () => { this.send({ type: 'pair', code: this.code, role: 'web' }); this.onstate('open'); };
+      this.ws.onopen = () => { this.send({ type: 'pair', code: this.code, role: 'web', bid: browserId(), ua: browserLabel() }); this.onstate('open'); };
       this.ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } this.onmsg(m); };
       this.ws.onclose = () => { if (!this.closed) this.onstate('closed'); };
       this.ws.onerror = () => this.onstate('error');
@@ -327,7 +363,12 @@ class Signal {
       this.onmsg({ type: 'peer-left' });
       return;
     }
-    if (m.type === 'pending' || m.type === 'denied') { this.onmsg({ type: m.type }); return; } // optional confirm step (see PROTOCOL.md)
+    if (m.type === 'pending' || m.type === 'denied') {
+      // APK 1.1.0 sends pending (Allow prompt, 30s) or denied (user deny or timeout). Stop repeating pair.
+      this.gotPeer = true; clearInterval(this.helloT); this.helloT = null;
+      this.onmsg({ type: m.type });
+      return;
+    }
     if (!this.gotPeer) { this.gotPeer = true; clearInterval(this.helloT); this.helloT = null; } // stop repeat pair; a pair >5s after the last one resets the phone
     if (m.type === 'pair') return;
     if (m.type === 'offer') {
@@ -341,7 +382,7 @@ class Signal {
       } else this.onmsg({ type: 'offer', sdp: m.sdp });
     } else if (m.type === 'ice' && m.candidate) this.onmsg({ type: 'ice', candidate: m.candidate });
   }
-  hello() { this.pub({ type: 'pair', role: 'web' }); }
+  hello() { this.pub({ type: 'pair', role: 'web', bid: browserId(), ua: browserLabel() }); }
   // ntfy limits a message to 4096 bytes, so long SDP strings are split into chunks {cid,i,n,sdp:<part>} (see PROTOCOL.md)
   pub(o) {
     const post = async b => {
@@ -461,7 +502,7 @@ function bindChannel(dc) {
 }
 function onPhoneMsg(m) {
   if (m.t === 'pending') return onPending();
-  if (m.t === 'denied' || m.type === 'denied') { if (S.mode === 'rtc') { endSession(); setMsg('The phone declined this connection.', true); } return; }
+  if (m.t === 'denied' || m.type === 'denied') { if (S.mode === 'rtc') { endSession(); setMsg('The phone declined this connection, or the 30-second request timed out. Reconnect and Allow on the phone.', true); } return; }
   if (m.t === 'hello') {
     S.phone.name = m.name; S.phone.codecs = m.codecs; $('devName').textContent = m.name || 'Phone';
     applyPhoneSize(m);

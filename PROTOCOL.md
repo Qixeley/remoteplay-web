@@ -12,7 +12,7 @@ Two transports are implemented in the web app. Pick with the Settings dialog or 
 * **Subscribe** (web app, in this order): WebSocket `wss://ntfy.sh/<topic>/ws?since=<unix time at connect>`; if the socket is not open within ~4 s (or it errors/closes), EventSource `https://ntfy.sh/<topic>/sse?since=…`; if that also fails, HTTP poll `GET https://ntfy.sh/<topic>/json?poll=1&since=…` every 1 s. `since` starts as the connect time so old topic messages are not replayed, then becomes the last ntfy message id. Deduplicate by ntfy message id. Frames are JSON; use frames with `"event":"message"`, the payload is the string in `"message"` (itself JSON, below). Ignore `open`/`keepalive` frames.
 * **Publish**: HTTP `POST https://ntfy.sh/<topic>` with body = the JSON string (Content-Type text/plain is fine). The web app publishes `pair` immediately via POST — it must not wait for the WebSocket to open (school filters often block `wss://` while still allowing `https://`).
 * Envelope: `{"from":"phone"|"web", "type":"pair"|"offer"|"answer"|"ice"|"bye", ...}`. **Ignore messages whose `from` is yourself.**
-  * `{from, type:'pair', role}` – hello. The web app publishes it immediately and re-sends it **every ~4 s until it has seen ANY phone message** (pair/offer/ice), then stops. The phone ignores a repeat `pair` within 5 s (and after it sends its offer), but a later repeat can reset it, so the web app must stop once the phone has spoken. The phone should, on receiving a web `pair`, create the offer (and may also publish its own `pair` so a waiting web page knows it is there).
+  * `{from, type:'pair', role, bid, ua}` – hello. The web app publishes it immediately and re-sends it **every ~4 s until it has seen ANY phone message** (pending/pair/offer/ice/denied), then stops. `bid` is a stable 16-hex browser id persisted in localStorage (so the phone can remember this browser). `ua` is a short label such as `Chrome on Windows`, `Chrome on ChromeOS`, or `Safari on iPhone`, derived from `userAgent` / `userAgentData`. Other fields are unchanged. The phone ignores a repeat `pair` while an Allow prompt is showing (and after it sends its offer), but a later repeat can start a new prompt, so the web app must stop once the phone has spoken.
   * `{from:'phone', type:'offer', sdp}` – SDP string (type "offer").
   * `{from:'web', type:'answer', sdp}` – SDP string (type "answer").
   * `{from, type:'ice', candidate:{candidate, sdpMid, sdpMLineIndex}}` – trickle ICE, both directions.
@@ -21,11 +21,12 @@ Two transports are implemented in the web app. Pick with the Settings dialog or 
 * Messages are public to anyone who knows the topic; SDP/ICE are not secrets, but treat the code as the only access control. Use a fresh random code per session. ntfy.sh rate-limits anonymous publishers (burst ≈60 requests, then ~1/5 s), so don't spam.
 * Verified: real run against ntfy.sh with a 4.4 kB offer (2 chunks) → web answered (2 chunks).
 
-#### Optional confirm step (not required; APK 1.0.5 does not send these)
-Because the 6-digit code is guessable on a public ntfy topic, a later phone build may ask the user to approve each connection. The site already handles it:
-* After the web `pair`, the phone may publish `{from:'phone', type:'pending'}` (signaling) or send `{t:'pending'}` on the `input` channel → the site shows "Waiting for you to approve…" and extends its wait to 90 s.
-* `{from:'phone', type:'denied'}` (signaling) or `{t:'denied'}` / `{type:'denied'}` on the data channel → the site stops, shows "The phone declined this connection" with Retry, and never reconnects automatically.
-* No message is needed on approval: the phone just sends its `offer` as today. A phone that sends neither stays fully compatible.
+#### Confirm step (APK 1.1.0+; 1.0.5 does not send these and stays compatible)
+Because the 6-digit code is guessable on a public ntfy topic, APK 1.1.0+ asks the phone's owner to Allow or Deny each new browser. Messages (signaling, ntfy only; `from:'phone'`):
+* After the web `pair` (which includes `bid` and `ua`), the phone publishes `{from:'phone', type:'pending'}` and shows an Allow / Allow & remember / Deny notification. The site shows "Approve on your phone" and waits 35 s (the phone's prompt lasts 30 s).
+* If the user taps Deny, or 30 s pass with no tap, the phone publishes `{from:'phone', type:'denied'}` (no reason field — timeout and deny look the same). The site stops, shows a clear declined/timed-out message with Retry, and does not reconnect on its own. The phone also ignores further pairs for a short cooldown (~10 s).
+* If the user taps Allow (or the `bid` was remembered), the phone sends its `offer` as today — there is no extra "accepted" message.
+* The site also accepts `{t:'pending'}` / `{t:'denied'}` or `{type:'denied'}` on the `input` data channel, but APK 1.1.0 sends these only on the ntfy signaling channel, and only when no peer is already connected.
 
 ### 1b. Own WebSocket signaling server (`/server`)
 JSON over one WebSocket, no auth:
