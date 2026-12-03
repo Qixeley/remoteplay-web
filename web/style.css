@@ -32,7 +32,7 @@ h3{margin:0 0 6px;font-size:16px}.muted{color:var(--mut)}.foot{text-align:center
 .pill{font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:3px 10px}
 .stage{position:fixed;inset:0;background:#000;display:grid;grid-template-rows:auto 1fr;overflow:hidden}
 .view{position:relative;min-height:0;display:grid;place-items:center;overflow:hidden;background:#000}
-#surf{position:relative;transform-origin:center center;overflow:hidden;background:#000;cursor:crosshair}
+#surf{position:absolute;transform-origin:center center;overflow:hidden;background:#000;cursor:crosshair}
 #surf #video,#surf #dcanvas{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;background:#000;cursor:crosshair;touch-action:none}
 #surf #vlayer{position:absolute;inset:0;width:auto;height:auto;left:0;top:0}
 .connecting{position:absolute;inset:0;display:flex;flex-direction:column;gap:16px;align-items:center;justify-content:center;background:#0b0c10ee;transition:opacity .4s}.connecting.hide{opacity:0;pointer-events:none}
@@ -131,6 +131,5 @@ dialog .row{margin-top:18px;justify-content:flex-end}
 .usbhelp{margin-top:12px;padding:10px 14px}.usbhelp summary{cursor:pointer}
 
 /* 1.3.0 Desktop mode: 16:9 contain, hidden local cursor (phone draws its own) */
-.stage.desk #surf #video,.stage.desk #surf #dcanvas{object-fit:contain}
 .stage.desk #surf,.stage.desk #surf #video,.stage.desk #surf #dcanvas{cursor:none}
 .stage.desk.show-cursor #surf,.stage.desk.show-cursor #surf #video,.stage.desk.show-cursor #surf #dcanvas{cursor:default}

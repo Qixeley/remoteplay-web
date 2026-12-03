@@ -1,7 +1,7 @@
 'use strict';
 /* RemotePlay web client. See ../PROTOCOL.md for the wire contract. */
 /* ---- Release constants (edit here) ---- */
-const APP_VERSION = '1.3.1';
+const APP_VERSION = '1.3.2';
 const APK_URL = 'https://gofile.io/d/OvmY7NU0'; // APK 1.4.0
 const WAIT_PHONE_MS = 60000, WAIT_APPROVE_MS = 35000, WAIT_MEDIA_MS = 25000;
 const $ = id => document.getElementById(id);
@@ -136,6 +136,8 @@ const S = {
   desktop: false, desktopWant: false, desktopCap: FORCE_DESKTOP, desktopPending: false,
   showCursor: !!store.get('showCursor', false), prevOrient: null,
   mouseBtns: new Set(), lastMouse: { x: 0.5, y: 0.5 }, pendingMouse: null, pendingRel: null,
+  fitPref: ['fit', 'fill', 'stretch'].includes(store.get('fit', null)) ? store.get('fit') : null,
+  deskReq: null,
 };
 const video = $('video'), dcanvas = $('dcanvas');
 const surface = () => (S.mode === 'lan' ? dcanvas : video);
@@ -155,16 +157,8 @@ function nativeSize() {
   const vh = S.vh || (S.mode === 'lan' ? dcanvas.height : video.videoHeight) || (S.desktop ? 1080 : 9);
   return { vw, vh };
 }
-/* Visible picture box. In Desktop mode the video uses object-fit:contain, so exclude letterbox bars. */
-function pictureRect() {
-  if (!S.desktop) return contentRect();
-  const el = surface();
-  const r = el.getBoundingClientRect();
-  const { vw, vh } = nativeSize();
-  const scale = Math.min(r.width / (vw || 1), r.height / (vh || 1));
-  const w = (vw || 1) * scale, h = (vh || 1) * scale;
-  return { left: r.left + (r.width - w) / 2, top: r.top + (r.height - h) / 2, width: w, height: h };
-}
+/* Visible picture box: #surf is sized for Fit/Fill/Stretch, so its (possibly clipped) rect is the video picture. */
+function pictureRect() { return contentRect(); }
 /* Visual (axis-aligned) rect of the rotated picture on screen. */
 function contentRect() {
   const el = $('surf') || surface();
@@ -209,7 +203,8 @@ function stageSize() {
   const box = $('view') || $('stage');
   return { w: (box && box.clientWidth) || 1, h: (box && box.clientHeight) || 1 };
 }
-/* Size #surf to the native aspect and CSS-rotate it so the picture still fits the stage (or the PiP window). */
+/* Size #surf for Fit (contain), Fill (cover) or Stretch, then CSS-rotate it. */
+function effectiveFit() { return S.fitPref || (S.desktop ? 'fill' : 'fit'); }
 function applyRotation() {
   const surf = $('surf');
   if (!surf) return;
@@ -218,10 +213,24 @@ function applyRotation() {
   const rot = effectiveRot();
   const { w: sw, h: sh } = stageSize();
   const dw = rot % 180 === 0 ? vw : vh, dh = rot % 180 === 0 ? vh : vw;
-  const sc = Math.min(sw / dw, sh / dh);
-  surf.style.width = (vw * sc) + 'px';
-  surf.style.height = (vh * sc) + 'px';
+  const fit = effectiveFit();
+  if (fit === 'stretch') {
+    // After CSS rotate, the visual size should be the stage; swap pre-rotate dims for 90/270.
+    surf.style.width = ((rot % 180 === 0) ? sw : sh) + 'px';
+    surf.style.height = ((rot % 180 === 0) ? sh : sw) + 'px';
+  } else {
+    const sc = (fit === 'fill' ? Math.max : Math.min)(sw / (dw || 1), sh / (dh || 1));
+    surf.style.width = (vw * sc) + 'px';
+    surf.style.height = (vh * sc) + 'px';
+  }
   surf.style.transform = rot ? 'rotate(' + rot + 'deg)' : 'none';
+  // Center #surf in #view so Fill/cover crops both edges (grid place-items
+  // leaves an oversized item start-aligned because the track grows to content).
+  const boxW = parseFloat(surf.style.width) || 0, boxH = parseFloat(surf.style.height) || 0;
+  surf.style.position = 'absolute';
+  surf.style.left = ((sw - boxW) / 2) + 'px';
+  surf.style.top = ((sh - boxH) / 2) + 'px';
+  surf.style.margin = '0';
   const btn = $('bRot');
   if (btn) { btn.textContent = '↻ ' + rot + '°'; btn.title = 'Rotate view (' + shortcutHint() + 'R) — ' + rot + '° clockwise (orientation ' + (S.orient || 'auto') + ' + manual). Does not change the stream.'; }
   positionLayer();
@@ -363,16 +372,73 @@ function setDesktopCaps(caps) {
   showDesktopBtn();
   if (!S.desktopCap && !FORCE_DESKTOP && (S.desktop || S.desktopWant)) applyDesktop(false, true);
 }
+/* Requested virtual-display size from a CSS pixel screen/view size and devicePixelRatio.
+   Keeps exact aspect, even numbers, long side at most 1920 (performance), min width 1280 when that
+   does not break the cap or the aspect. Also stays inside the APK 1.4.0 clamp box 640..3840 × 480..2160. */
+function desktopSize(sw, sh, dpr) {
+  dpr = (dpr == null || !isFinite(+dpr) || +dpr <= 0) ? 1 : +dpr;
+  let w = Math.max(1, (+sw || 1) * dpr), h = Math.max(1, (+sh || 1) * dpr);
+  const MAX_LONG = 1920, MIN_W = 1280, MAX_W = 3840, MAX_H = 2160, MIN_AW = 640, MIN_AH = 480;
+  let scale = 1;
+  const long = Math.max(w, h);
+  if (long > MAX_LONG) scale = Math.min(scale, MAX_LONG / long);
+  if (w * scale > MAX_W) scale = Math.min(scale, MAX_W / w);
+  if (h * scale > MAX_H) scale = Math.min(scale, MAX_H / h);
+  w *= scale; h *= scale;
+  if (w < MIN_W) {
+    const up = MIN_W / w;
+    if (Math.max(w * up, h * up) <= MAX_LONG + 0.5 && w * up <= MAX_W && h * up <= MAX_H) { w *= up; h *= up; }
+  }
+  const even = v => Math.max(2, Math.round(v / 2) * 2);
+  let rw = even(w), rh = even(rw * (h / w));
+  rw = Math.min(MAX_W, Math.max(MIN_AW, rw)); if (rw % 2) rw -= 1;
+  rh = Math.min(MAX_H, Math.max(MIN_AH, rh)); if (rh % 2) rh -= 1;
+  return { w: rw, h: rh };
+}
+function targetDesktopSize() {
+  if (isFs()) return desktopSize(screen.width, screen.height, window.devicePixelRatio || 1);
+  const box = $('view') || $('stage');
+  const w = (box && box.clientWidth) || window.innerWidth || screen.width;
+  const h = (box && box.clientHeight) || window.innerHeight || screen.height;
+  return desktopSize(w, h, window.devicePixelRatio || 1);
+}
+function maybeResendDesktop(immediate, override) {
+  if (!S.desktop || S.desktopPending) return;
+  const run = () => {
+    S.deskResizeT = null;
+    if (!S.desktop || S.desktopPending) return;
+    const sz = override || targetDesktopSize();
+    const pw = (S.deskReq && S.deskReq.w) || S.vw, ph = (S.deskReq && S.deskReq.h) || S.vh;
+    if (pw > 0 && ph > 0) {
+      const drift = Math.abs((pw / ph) - (sz.w / sz.h)) / (pw / ph);
+      if (drift < 0.02) return; // aspect has not changed noticeably
+    }
+    requestDesktop(true, { size: sz });
+  };
+  clearTimeout(S.deskResizeT);
+  if (immediate) run();
+  else S.deskResizeT = setTimeout(run, 800);
+}
 function toggleDesktop() {
   if (!(S.desktopCap || FORCE_DESKTOP)) return;
-  requestDesktop(!S.desktopWant);
+  const on = !S.desktopWant;
+  // Same user-gesture: go fullscreen now so the stream can fill the Chromebook screen immediately.
+  if (on) {
+    const st = $('stage');
+    try { if (st && st.requestFullscreen && !isFs()) st.requestFullscreen(); } catch {}
+  }
+  requestDesktop(on, { fromScreen: on });
 }
-function requestDesktop(on) {
+function requestDesktop(on, opts) {
   if (!(S.desktopCap || FORCE_DESKTOP)) return;
   S.desktopWant = !!on;
   S.desktopPending = true;
   const b = $('bDesk'); if (b) { b.classList.toggle('on', S.desktopWant); b.disabled = true; }
-  sendInput({ t: 'display', mode: S.desktopWant ? 'desktop' : 'phone', w: 1920, h: 1080 });
+  const sz = on
+    ? ((opts && opts.size) || (opts && opts.fromScreen ? desktopSize(screen.width, screen.height, window.devicePixelRatio || 1) : targetDesktopSize()))
+    : { w: 1920, h: 1080 };
+  if (on) S.deskReq = { w: sz.w, h: sz.h };
+  sendInput({ t: 'display', mode: S.desktopWant ? 'desktop' : 'phone', w: sz.w, h: sz.h });
   clearTimeout(S.deskT);
   S.deskT = setTimeout(() => {
     if (!S.desktopPending) return;
@@ -429,7 +495,18 @@ function refreshDesktopUi() {
   const ed = $('bEdit'); if (ed) ed.hidden = !!S.desktop;
   if (S.desktop && $('mapper')) $('mapper').hidden = true;
   showDesktopBtn();
+  syncFitUI();
   refreshShortcutTitles();
+}
+function setFit(mode, silent) {
+  if (!['fit', 'fill', 'stretch'].includes(mode)) return;
+  S.fitPref = mode; store.set('fit', mode);
+  syncFitUI(); applyRotation();
+  if (!silent) toast(({ fit: 'Fit — show the whole picture', fill: 'Fill — crop to fill the screen', stretch: 'Stretch — fill, may distort' })[mode]);
+}
+function syncFitUI() {
+  const cur = effectiveFit();
+  document.querySelectorAll('#fitBar button').forEach(b => b.classList.toggle('on', b.dataset.fit === cur));
 }
 function toggleLocalCursor() {
   S.showCursor = !S.showCursor; store.set('showCursor', S.showCursor); refreshDesktopUi();
@@ -912,7 +989,7 @@ function teardown(keepUi) {
   video.hidden = false; dcanvas.hidden = true; $('bPreset').disabled = $('bFps').disabled = $('bRes').disabled = false;
   S.mode = null; onPhoneMsg.warned = false; S.audioAvailable = true; hideSoundPrompt(); hideAudioNote(); video.muted = true;
   $('vlayer').hidden = true; S.edit = false; S.rot = 0; S.vw = 0; S.vh = 0; S.phoneRot = null; S.blackout = false; closePip(true);
-  clearTimeout(S.deskT); S.desktop = S.desktopWant = S.desktopPending = false; S.desktopCap = FORCE_DESKTOP; S.prevOrient = null; S.mouseBtns.clear(); S.pendingMouse = S.pendingRel = null;
+  clearTimeout(S.deskT); clearTimeout(S.deskResizeT); S.desktop = S.desktopWant = S.desktopPending = false; S.desktopCap = FORCE_DESKTOP; S.prevOrient = null; S.deskReq = null; S.mouseBtns.clear(); S.pendingMouse = S.pendingRel = null;
   const ed = $('bEdit'); if (ed) ed.hidden = false;
   refreshDesktopUi(); syncKeyboardLock();
   applyRotation(); setBlackout(false, { fromPhone: true });
@@ -1646,6 +1723,8 @@ if ($('bCursor')) $('bCursor').onclick = toggleLocalCursor;
 applyLatency(); $('bPip').onclick = togglePip;
 document.querySelectorAll('#orientHome button, #orientBar button').forEach(b => b.addEventListener('click', () => setOrient(b.dataset.orient)));
 syncOrientUI();
+document.querySelectorAll('#fitBar button').forEach(b => b.addEventListener('click', () => setFit(b.dataset.fit)));
+syncFitUI();
 $('bOverlay').onclick = () => { $('overlay').hidden = !$('overlay').hidden; $('bOverlay').classList.toggle('on', !$('overlay').hidden); };
 $('bPad').onclick = () => { $('vpad').hidden = !$('vpad').hidden; $('bPad').classList.toggle('on', !$('vpad').hidden); };
 ['bPreset', 'bFps', 'bRes'].forEach(id => $(id).onchange = sendQuality);
@@ -1670,8 +1749,10 @@ function syncBarMode() {
   else showBar(true);
   applyRotation();
   syncKeyboardLock();
+  if (S.desktop) maybeResendDesktop();
 }
 document.addEventListener('fullscreenchange', syncBarMode);
+window.addEventListener('resize', () => { applyRotation(); if (S.desktop) maybeResendDesktop(); });
 const stage = $('stage');
 stage.addEventListener('mousemove', e => {
   if (!isFs()) return;
@@ -1696,10 +1777,10 @@ function initRelease() {
   const v = $('ver'); if (v) v.textContent = 'v' + APP_VERSION;
   document.querySelectorAll('[data-apk]').forEach(a => { a.href = APK_URL; a.rel = 'noopener'; });
 }
-initRelease(); showDesktopBtn(); refreshShortcutTitles();
+initRelease(); showDesktopBtn(); syncFitUI(); refreshShortcutTitles();
 function badge() { $('sigBadge').textContent = LOCAL_MODE ? 'Local mode: signaling via this phone, no internet needed' : settings.sig === 'own' ? 'Signaling: own server' : 'Signaling: public relay (ntfy)'; }
 badge(); drawQr(); renderDevices();
 // codecs info for debugging
-if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect, pictureRect, get layout() { return layout; }, maps, lookMove, releaseAll, setRootCaps, onPhoneMsg, hasRoot, rootSet, useProfile, PRESETS, connType, Signal, LOCAL_MODE, iceServers, inSiteField, SITE_SHORTCUTS, isSiteShortcut, shortcutMod, shortcutHint, setDesktopCaps, toggleDesktop, requestDesktop, applyDesktop, onDisplayReply, FORCE_DESKTOP, mouseMsg, flushMouse };
+if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect, pictureRect, get layout() { return layout; }, maps, lookMove, releaseAll, setRootCaps, onPhoneMsg, hasRoot, rootSet, useProfile, PRESETS, connType, Signal, LOCAL_MODE, iceServers, inSiteField, SITE_SHORTCUTS, isSiteShortcut, shortcutMod, shortcutHint, setDesktopCaps, toggleDesktop, requestDesktop, applyDesktop, onDisplayReply, FORCE_DESKTOP, mouseMsg, flushMouse, desktopSize, targetDesktopSize, maybeResendDesktop, effectiveFit, setFit, stageSize };
 const pc = params.get('code');
 if (/^\d{6}$/.test(pc || '')) { boxes.forEach((b, i) => b.value = pc[i]); setTimeout(() => go(pc), 300); try { history.replaceState(null, '', location.pathname); } catch {} }
