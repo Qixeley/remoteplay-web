@@ -93,10 +93,10 @@ function serve() {
   ok(!s.desktop, 'mode not applied until the phone replies ok');
   ok(s.on, 'toggle looks on while waiting for a reply');
 
-  // err → revert
-  await page.evaluate(() => window.__rp.onPhoneMsg({ t: 'display', mode: 'desktop', ok: false, err: 'DeX refused the virtual display' }));
+  // Immediate failure: APK 1.4.0 sends mode:'phone' (the mode now in effect), not the requested mode.
+  await page.evaluate(() => window.__rp.onPhoneMsg({ t: 'display', mode: 'phone', ok: false, err: 'DeX refused the virtual display' }));
   s = await snap(page);
-  ok(!s.desktop && !s.on && !s.deskClass, 'ok:false reverts the toggle (desktop still off)');
+  ok(!s.desktop && !s.on && !s.deskClass, 'ok:false mode:phone reverts the toggle (desktop still off)');
 
   // ok → enter desktop
   await page.evaluate(() => { window.__log.splice(0); window.__rp.toggleDesktop(); });
@@ -105,6 +105,17 @@ function serve() {
   ok(s.desktop && s.on && s.deskClass, 'ok:true enters Desktop mode and adds .desk');
   ok(s.orient === 'landscape', 'Desktop mode uses landscape layout');
   ok(s.mapperHidden && s.editHidden, 'key mapper overlay and editor hidden in Desktop mode');
+
+  // Late setup failure after the immediate ok (APK starts DeX on a background thread)
+  await page.evaluate(() => window.__rp.onPhoneMsg({ t: 'display', mode: 'phone', ok: false, err: 'DeX did not attach' }));
+  s = await snap(page);
+  ok(!s.desktop && !s.on && !s.deskClass, 'late ok:false mode:phone leaves Desktop mode');
+
+  // Re-enter for mouse / shortcut tests
+  await page.evaluate(() => { window.__log.splice(0); window.__rp.toggleDesktop(); });
+  await page.evaluate(() => window.__rp.onPhoneMsg({ t: 'display', mode: 'desktop', ok: true, w: 1920, h: 1080 }));
+  s = await snap(page);
+  ok(s.desktop && s.deskClass, 're-entered Desktop mode after the late failure');
 
   // ---------- 3. Mouse: hover/move, down, up, right-click, wheel, normalized ----------
   const frames = n => page.evaluate(n => new Promise(r => { let i = 0; const f = () => ++i >= n ? r() : requestAnimationFrame(f); f(); }), n);
