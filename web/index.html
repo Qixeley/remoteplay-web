@@ -63,6 +63,15 @@
       <div class="row lanrow"><button id="btnTrust" class="secondary" style="margin-top:10px">1 · Open phone to trust certificate</button><button id="btnLan" class="primary" style="margin-top:10px">2 · Connect</button></div>
       <p class="muted small">Step 1 opens <code>https://&lt;phone-ip&gt;:8765</code> in a new tab. Accept the browser warning (Advanced → Proceed), close that tab, then press Connect. Plain <code>ws://</code> is blocked by browsers on https pages (mixed content), so only wss phones work from the hosted site. Run this app from <code>http://localhost</code> to reach ws:// phones. Multi-touch / WASD layout needs the WebRTC path; Direct LAN is single-touch.</p>
     </div>
+    <details class="card usbhelp"><summary><b>Lowest latency: USB tethering (wired)</b></summary>
+      <ol class="small muted">
+        <li>Plug the phone into the computer with a data-capable USB cable.</li>
+        <li>On the phone: Settings → Network &amp; internet → Hotspot &amp; tethering → <b>USB tethering</b> (turn on).</li>
+        <li>The computer gets a direct network link to the phone. Pair as usual: the badge in the toolbar should read <b>Wired/LAN direct</b>. For a fully offline link, tick <i>Local only ICE</i> in Settings (or open the page the phone serves, if your RemotePlay app offers it).</li>
+        <li>Tip: a Wi-Fi hotspot from the phone or a dedicated 5 GHz router also gives a direct link.</li>
+      </ol>
+      <p class="small muted">School-managed Chromebooks and some work PCs block USB tethering / network adapters. If it doesn't appear, it is blocked by policy — use the same Wi-Fi instead.</p>
+    </details>
     <p class="muted small foot"><span id="ver"></span> · Network: phone and browser need internet access to STUN/signaling. Same Wi-Fi gives lowest latency; across the internet add a TURN server in Settings (expect higher latency).</p>
   </section>
 </main>
@@ -95,13 +104,16 @@
         <button id="bRec" title="Record">⏺</button>
         <button id="bClip" title="Send clipboard to phone">📋</button>
         <button id="bFile" title="Send file">📎</button>
-        <button id="bEdit" title="Edit gaming layout">✏️</button>
+        <button id="bEdit" title="Edit key-mapper layout (right-click: reset profile)">✏️</button>
         <button id="bLock" title="Pointer-lock camera (` key)">🖱</button>
         <button id="bRot" title="Rotate view (R)">↻ 0°</button>
         <button id="bPip" class="pip-btn" title="Pop out picture-in-picture (P)">
           <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="3" width="14" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8" y="7.5" width="6" height="4.5" rx="0.8" fill="currentColor"/></svg>
           Pop out
         </button>
+        <span id="netBadge" class="net-badge" hidden></span>
+        <button id="bLow" title="Low-latency mode">⚡</button>
+        <button id="bRoot" title="Root options" hidden>🔓</button>
         <button id="bBlack" title="Blackout phone screen (B)">⬛</button>
         <button id="bFull" title="Fullscreen">⛶</button>
         <button id="bEnd" class="danger" title="Disconnect">Disconnect</button>
@@ -123,6 +135,14 @@
       <div class="shoulders"><b data-b="4">LB</b><b data-b="6">LT</b><b data-b="5">RB</b><b data-b="7">RT</b></div>
       <div class="mid"><b data-b="8">⧉</b><b data-b="9">☰</b></div>
     </div>
+    <div id="mapper" class="mapper" hidden>
+      <div class="mp-row"><b>Key mapper</b><select id="mpProfile"></select><button type="button" id="mpNew">New</button><button type="button" id="mpRename">Rename</button><button type="button" id="mpDel">Delete</button></div>
+      <div class="mp-row"><button type="button" id="mpAddTap">+ Button</button><button type="button" id="mpAddJoy">+ Joystick</button><button type="button" id="mpAddLook">+ Camera</button><button type="button" id="mpAddClick">+ Click</button><select id="mpPreset"></select></div>
+      <div id="mpInsp" class="mp-insp"></div>
+      <div class="mp-row"><label class="chk"><input type="checkbox" id="mpLabels"> Show overlay while playing</label><button type="button" id="mpExport">Export</button><button type="button" id="mpImport">Import</button><button type="button" id="mpDone" class="primary">Done</button></div>
+      <input type="file" id="mpFile" accept=".json,application/json" hidden>
+    </div>
+    <div id="rootPanel" class="mapper rootp" hidden><div class="mp-row"><b>Root options</b><button type="button" onclick="this.closest('.rootp').hidden=true">✕</button></div><div id="rootList" class="mp-insp"></div></div>
     <div id="overlay" class="overlay" hidden><div>FPS <b id="oFps">–</b></div><div>Latency <b id="oLat">–</b></div><div>Bitrate <b id="oBr">–</b></div><div>Temp <b id="oTemp">–</b></div><div>Codec <b id="oCodec">–</b></div><div>Battery <b id="oBat">–</b></div><div id="oHeat" class="heat" hidden>🔥 Phone is hot</div></div>
     <div id="toast" class="toast"></div>
     <button type="button" id="soundPrompt" class="sound-prompt" hidden>Click to enable sound</button>
@@ -140,6 +160,7 @@
   <label>Own signaling URL <input id="sWs" placeholder="wss://your-server.example"></label>
   <label>STUN <input id="sStun" placeholder="stun:stun.l.google.com:19302"></label>
   <label>Preferred video codec <select id="sCodec"><option value="h264">H.264 (default, most compatible)</option><option value="auto">Best available (AV1 &gt; H.265 &gt; H.264)</option></select></label>
+  <label class="chk"><input type="checkbox" id="sLocal"> Local only ICE (no STUN — LAN / USB tether / hotspot only, lowest latency)</label>
   <label>TURN URL (optional) <input id="sTurn" placeholder="turn:turn.example.com:3478"></label>
   <label>TURN username <input id="sTu"></label>
   <label>TURN credential <input id="sTc" type="password" autocomplete="off"></label>

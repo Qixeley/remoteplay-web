@@ -117,6 +117,32 @@ dialog .row{margin-top:18px;justify-content:flex-end}
 .media-btns button+button{border-left:1px solid var(--line)}
 .audio-note{font-size:11px;color:#ffb067;max-width:240px;line-height:1.3;padding:0 4px}
 #bAudio.warn{box-shadow:inset 0 0 0 1px #ffb067}
+
+/* 1.2.0 key mapper */
+.vlayer .lookarea{position:absolute;border:1.5px dashed #ffffff40;border-radius:12px;background:#ffffff08;pointer-events:none}
+.vlayer .lookarea small{position:absolute;left:8px;top:6px;font-size:11px;color:#fff9}
+.vlayer .lookarea u{position:absolute;right:8px;bottom:6px;width:0;height:0}
+.vlayer .joy small{position:absolute;left:50%;bottom:-16px;transform:translateX(-50%);font-size:10px;color:#fffa;white-space:nowrap}
+.vlayer .gb.mc{border-style:dashed}
+.vlayer .gb.p{background:var(--ac)}
+.vlayer.quiet>*{opacity:0}
+.vlayer.quiet:not(.edit) .lookarea{display:none}
+.vlayer.edit .lookarea{pointer-events:auto;cursor:move;outline:2px dashed var(--ac)}
+.vlayer .sel{outline:2px solid #ffd54a!important;z-index:2}
+.vlayer .rh{display:none}
+.vlayer.edit .rh{display:block;position:absolute;right:-7px;bottom:-7px;width:14px;height:14px;border-radius:50%;background:#ffd54a;cursor:nwse-resize}
+.vlayer.edit .gb .rh,.vlayer.edit .joy .rh{right:0;bottom:0}
+.vlayer:not(.edit) .lookarea{pointer-events:none}
+.mapper{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:8;background:#14181fee;border:1px solid #fff3;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;max-width:min(94%,640px);font-size:13px;color:#fff}
+.mapper[hidden]{display:none}
+.mapper .mp-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.mapper .mp-insp{display:flex;flex-direction:column;gap:6px;min-height:20px}
+.mapper button,.mapper select,.mapper input:not([type=checkbox]):not([type=range]){font-size:12px;padding:4px 8px}
+.mapper .chk,.chk{display:flex;gap:6px;align-items:center}
+.mapper.rootp{bottom:auto;top:56px;left:auto;right:12px;transform:none;min-width:220px}
+.net-badge{font-size:11px;padding:3px 8px;border-radius:99px;background:#ffffff1c;white-space:nowrap}
+.net-badge[data-t=lan]{background:#1f7a3a}.net-badge[data-t=direct]{background:#1d5fa8}.net-badge[data-t=relay]{background:#a8641d}
+.usbhelp{margin-top:12px;padding:10px 14px}.usbhelp summary{cursor:pointer}
 </style>
 </head><body>
 <div class="bg"></div>
@@ -168,6 +194,15 @@ dialog .row{margin-top:18px;justify-content:flex-end}
       <div class="row lanrow"><button id="btnTrust" class="secondary" style="margin-top:10px">1 · Open phone to trust certificate</button><button id="btnLan" class="primary" style="margin-top:10px">2 · Connect</button></div>
       <p class="muted small">Step 1 opens <code>https://&lt;phone-ip&gt;:8765</code> in a new tab. Accept the browser warning (Advanced → Proceed), close that tab, then press Connect. Plain <code>ws://</code> is blocked by browsers on https pages (mixed content), so only wss phones work from the hosted site. Run this app from <code>http://localhost</code> to reach ws:// phones. Multi-touch / WASD layout needs the WebRTC path; Direct LAN is single-touch.</p>
     </div>
+    <details class="card usbhelp"><summary><b>Lowest latency: USB tethering (wired)</b></summary>
+      <ol class="small muted">
+        <li>Plug the phone into the computer with a data-capable USB cable.</li>
+        <li>On the phone: Settings → Network &amp; internet → Hotspot &amp; tethering → <b>USB tethering</b> (turn on).</li>
+        <li>The computer gets a direct network link to the phone. Pair as usual: the badge in the toolbar should read <b>Wired/LAN direct</b>. For a fully offline link, tick <i>Local only ICE</i> in Settings (or open the page the phone serves, if your RemotePlay app offers it).</li>
+        <li>Tip: a Wi-Fi hotspot from the phone or a dedicated 5 GHz router also gives a direct link.</li>
+      </ol>
+      <p class="small muted">School-managed Chromebooks and some work PCs block USB tethering / network adapters. If it doesn't appear, it is blocked by policy — use the same Wi-Fi instead.</p>
+    </details>
     <p class="muted small foot"><span id="ver"></span> · Network: phone and browser need internet access to STUN/signaling. Same Wi-Fi gives lowest latency; across the internet add a TURN server in Settings (expect higher latency).</p>
   </section>
 </main>
@@ -200,13 +235,16 @@ dialog .row{margin-top:18px;justify-content:flex-end}
         <button id="bRec" title="Record">⏺</button>
         <button id="bClip" title="Send clipboard to phone">📋</button>
         <button id="bFile" title="Send file">📎</button>
-        <button id="bEdit" title="Edit gaming layout">✏️</button>
+        <button id="bEdit" title="Edit key-mapper layout (right-click: reset profile)">✏️</button>
         <button id="bLock" title="Pointer-lock camera (` key)">🖱</button>
         <button id="bRot" title="Rotate view (R)">↻ 0°</button>
         <button id="bPip" class="pip-btn" title="Pop out picture-in-picture (P)">
           <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="3" width="14" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8" y="7.5" width="6" height="4.5" rx="0.8" fill="currentColor"/></svg>
           Pop out
         </button>
+        <span id="netBadge" class="net-badge" hidden></span>
+        <button id="bLow" title="Low-latency mode">⚡</button>
+        <button id="bRoot" title="Root options" hidden>🔓</button>
         <button id="bBlack" title="Blackout phone screen (B)">⬛</button>
         <button id="bFull" title="Fullscreen">⛶</button>
         <button id="bEnd" class="danger" title="Disconnect">Disconnect</button>
@@ -228,6 +266,14 @@ dialog .row{margin-top:18px;justify-content:flex-end}
       <div class="shoulders"><b data-b="4">LB</b><b data-b="6">LT</b><b data-b="5">RB</b><b data-b="7">RT</b></div>
       <div class="mid"><b data-b="8">⧉</b><b data-b="9">☰</b></div>
     </div>
+    <div id="mapper" class="mapper" hidden>
+      <div class="mp-row"><b>Key mapper</b><select id="mpProfile"></select><button type="button" id="mpNew">New</button><button type="button" id="mpRename">Rename</button><button type="button" id="mpDel">Delete</button></div>
+      <div class="mp-row"><button type="button" id="mpAddTap">+ Button</button><button type="button" id="mpAddJoy">+ Joystick</button><button type="button" id="mpAddLook">+ Camera</button><button type="button" id="mpAddClick">+ Click</button><select id="mpPreset"></select></div>
+      <div id="mpInsp" class="mp-insp"></div>
+      <div class="mp-row"><label class="chk"><input type="checkbox" id="mpLabels"> Show overlay while playing</label><button type="button" id="mpExport">Export</button><button type="button" id="mpImport">Import</button><button type="button" id="mpDone" class="primary">Done</button></div>
+      <input type="file" id="mpFile" accept=".json,application/json" hidden>
+    </div>
+    <div id="rootPanel" class="mapper rootp" hidden><div class="mp-row"><b>Root options</b><button type="button" onclick="this.closest('.rootp').hidden=true">✕</button></div><div id="rootList" class="mp-insp"></div></div>
     <div id="overlay" class="overlay" hidden><div>FPS <b id="oFps">–</b></div><div>Latency <b id="oLat">–</b></div><div>Bitrate <b id="oBr">–</b></div><div>Temp <b id="oTemp">–</b></div><div>Codec <b id="oCodec">–</b></div><div>Battery <b id="oBat">–</b></div><div id="oHeat" class="heat" hidden>🔥 Phone is hot</div></div>
     <div id="toast" class="toast"></div>
     <button type="button" id="soundPrompt" class="sound-prompt" hidden>Click to enable sound</button>
@@ -245,6 +291,7 @@ dialog .row{margin-top:18px;justify-content:flex-end}
   <label>Own signaling URL <input id="sWs" placeholder="wss://your-server.example"></label>
   <label>STUN <input id="sStun" placeholder="stun:stun.l.google.com:19302"></label>
   <label>Preferred video codec <select id="sCodec"><option value="h264">H.264 (default, most compatible)</option><option value="auto">Best available (AV1 &gt; H.265 &gt; H.264)</option></select></label>
+  <label class="chk"><input type="checkbox" id="sLocal"> Local only ICE (no STUN — LAN / USB tether / hotspot only, lowest latency)</label>
   <label>TURN URL (optional) <input id="sTurn" placeholder="turn:turn.example.com:3478"></label>
   <label>TURN username <input id="sTu"></label>
   <label>TURN credential <input id="sTc" type="password" autocomplete="off"></label>
@@ -2551,7 +2598,7 @@ var qrcode = function() {
 <script>'use strict';
 /* RemotePlay web client. See ../PROTOCOL.md for the wire contract. */
 /* ---- Release constants (edit here) ---- */
-const APP_VERSION = '1.1.3';
+const APP_VERSION = '1.2.0';
 const APK_URL = 'https://gofile.io/d/2PJsZA52'; // <- put the final APK download link here
 const WAIT_PHONE_MS = 60000, WAIT_APPROVE_MS = 35000, WAIT_MEDIA_MS = 25000;
 const $ = id => document.getElementById(id);
@@ -2561,7 +2608,12 @@ const store = {
   set(k, v) { try { localStorage.setItem('rp.' + k, JSON.stringify(v)); } catch {} },
 };
 const params = new URLSearchParams(location.search);
-const settings = Object.assign({ sig: 'ntfy', ntfy: 'https://ntfy.sh', ws: '', stun: 'stun:stun.l.google.com:19302', turn: '', tu: '', tc: '', codec: 'h264' }, store.get('settings', {}));
+const settings = Object.assign({ sig: 'ntfy', ntfy: 'https://ntfy.sh', ws: '', stun: 'stun:stun.l.google.com:19302', turn: '', tu: '', tc: '', codec: 'h264', localOnly: false }, store.get('settings', {}));
+/* Local/offline mode: page served from the phone itself (private IP, .local, localhost) or ?local=1 (?local=0 forces it off).
+   → own WebSocket signaling on this origin, no STUN, no ntfy. Not persisted, so a later hosted visit is unaffected. */
+const isPrivateHost = h => /^(localhost|\[?::1\]?)$/i.test(h) || /\.local$/i.test(h) || /^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
+const LOCAL_MODE = location.protocol !== 'file:' && params.get('local') !== '0' && (params.get('local') === '1' || isPrivateHost(location.hostname));
+if (LOCAL_MODE) { settings.sig = 'own'; settings.localOnly = true; if (!params.get('ws')) settings.ws = ''; }
 if (params.get('sig')) settings.sig = params.get('sig');
 if (params.get('ws')) { settings.ws = params.get('ws'); settings.sig = 'own'; }
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -2610,18 +2662,63 @@ const PROFILES = {
   gaming: { preset: 'gaming', fps: 120, res: 1080, overlay: true, gameLayout: true, lowDelay: true },
   productivity: { preset: 'quality', fps: 30, res: 1440, overlay: false, gameLayout: false, lowDelay: false },
 };
-const DEFAULT_LAYOUT = {
-  joy: { x: .14, y: .70, r: .11 },
-  btns: [
-    { id: 'jump', label: 'Jump', code: 'Space', key: ' ', x: .88, y: .78, s: .09 },
-    { id: 'e', label: 'E', code: 'KeyE', key: 'e', x: .78, y: .64, s: .07 },
-    { id: 'f', label: 'F', code: 'KeyF', key: 'f', x: .78, y: .84, s: .07 },
-    { id: 'r', label: 'R', code: 'KeyR', key: 'r', x: .92, y: .58, s: .07 },
-    { id: 'q', label: 'Q', code: 'KeyQ', key: 'q', x: .66, y: .84, s: .07 },
-  ],
-  camera: { split: .5, ax: .75, ay: .4, sens: 1.4 },
+/* Key-mapper profiles. Coordinates are normalized 0..1 of the streamed (phone) image, so they survive rotation/letterboxing.
+   Control types: tap {code,x,y,s}, joy {x,y,r,wasd,arrows,mag}, look {x0,y0,x1,y1,ax,ay,sens}, mouse {button,x,y,s}. */
+const PRESETS = {
+  'Roblox (mobile)': () => ({ controls: [
+    { type: 'joy', label: 'Move', x: .14, y: .70, r: .11, wasd: true, arrows: true, mag: 1 },
+    { type: 'tap', label: 'Jump', code: 'Space', x: .88, y: .78, s: .09 },
+    { type: 'look', label: 'Camera', x0: .40, y0: .06, x1: .98, y1: .94, ax: .70, ay: .42, sens: 1.4 },
+  ] }),
+  'Default': () => ({ controls: [
+    { type: 'joy', label: 'Move', x: .13, y: .66, r: .11, wasd: true, arrows: false, mag: .6 },
+    { type: 'tap', label: 'Jump', code: 'Space', x: .87, y: .74, s: .06 },
+    { type: 'tap', label: 'E', code: 'KeyE', x: .78, y: .58, s: .05 },
+    { type: 'tap', label: 'F', code: 'KeyF', x: .70, y: .74, s: .05 },
+    { type: 'tap', label: 'Q', code: 'KeyQ', x: .78, y: .88, s: .05 },
+    { type: 'look', label: 'Camera', x0: .52, y0: .08, x1: .98, y1: .92, ax: .75, ay: .35, sens: 1.4 },
+  ] }),
 };
-let layout = store.get('layout', null) || JSON.parse(JSON.stringify(DEFAULT_LAYOUT));
+const MAX_CONTROLS = 30;
+function sanitizeControl(c) {
+  if (!c || typeof c !== 'object' || !['tap', 'joy', 'look', 'mouse'].includes(c.type)) return null;
+  const n = (v, d, a = 0, b = 1) => clamp(Number.isFinite(+v) ? +v : d, a, b);
+  const o = { type: c.type, id: rnd(3), label: String(c.label || '').slice(0, 10) };
+  if (c.type === 'look') {
+    o.x0 = n(c.x0, .5); o.y0 = n(c.y0, .1); o.x1 = n(c.x1, .98); o.y1 = n(c.y1, .9);
+    if (o.x1 - o.x0 < .05) o.x1 = Math.min(1, o.x0 + .05); if (o.y1 - o.y0 < .05) o.y1 = Math.min(1, o.y0 + .05);
+    o.ax = n(c.ax, (o.x0 + o.x1) / 2, o.x0, o.x1); o.ay = n(c.ay, (o.y0 + o.y1) / 2, o.y0, o.y1); o.sens = n(c.sens, 1.4, .2, 6);
+  } else {
+    o.x = n(c.x, .5); o.y = n(c.y, .5);
+    if (c.type === 'joy') { o.r = n(c.r, .11, .04, .3); o.wasd = c.wasd !== false; o.arrows = !!c.arrows; o.mag = n(c.mag, 1, .2, 1); }
+    else o.s = n(c.s, .06, .02, .2);
+    if (c.type === 'tap') o.code = String(c.code || '').slice(0, 24);
+    if (c.type === 'mouse') o.button = c.button === 2 ? 2 : 0;
+  }
+  return o;
+}
+const sanitizeProfile = p => ({ controls: (Array.isArray(p && p.controls) ? p.controls : []).slice(0, MAX_CONTROLS).map(sanitizeControl).filter(Boolean) });
+function convertOldLayout(o) { // pre-1.2.0 {joy, btns, camera}
+  try {
+    const cs = [{ type: 'joy', label: 'Move', ...o.joy, wasd: true, mag: .6 }];
+    (o.btns || []).forEach(b => cs.push({ type: 'tap', label: b.label, code: b.code, x: b.x, y: b.y, s: b.s }));
+    cs.push({ type: 'look', label: 'Camera', x0: o.camera.split || .52, y0: .08, x1: .98, y1: .92, ax: o.camera.ax, ay: o.camera.ay, sens: o.camera.sens });
+    return sanitizeProfile({ controls: cs });
+  } catch { return sanitizeProfile(PRESETS.Default()); }
+}
+function loadMaps() {
+  let m = store.get('maps', null);
+  if (!m || !m.list || !Object.keys(m.list).length) {
+    const old = store.get('layout', null);
+    m = { active: 'Default', list: { 'Default': old ? convertOldLayout(old) : sanitizeProfile(PRESETS.Default()), 'Roblox (mobile)': sanitizeProfile(PRESETS['Roblox (mobile)']()) } };
+  }
+  for (const k of Object.keys(m.list)) m.list[k] = sanitizeProfile(m.list[k]);
+  if (!m.list[m.active]) m.active = Object.keys(m.list)[0];
+  return m;
+}
+const maps = loadMaps();
+let layout = maps.list[maps.active];
+const saveMaps = () => store.set('maps', maps);
 
 /* ---------------- State ---------------- */
 const S = {
@@ -2777,10 +2874,46 @@ function setBlackout(on, opts) {
     btn.textContent = S.blackout ? '☀️' : '⬛';
   }
   if (!(opts && opts.fromPhone)) {
+    if (hasRoot('screenoff')) rootSet('screenoff', S.blackout, true); else
     sendInput({ t: 'blackout', on: S.blackout });
     toast(S.blackout ? 'Phone screen dimmed' : 'Phone screen restored');
   }
 }
+/* Root options advertised by the phone (hello.caps.root / caps.rootOpts[{id,label,on}]) */
+S.rootOpts = [];
+const hasRoot = id => S.rootOpts.some(o => o.id === id);
+function setRootCaps(caps) {
+  S.rootOpts = caps && caps.root && Array.isArray(caps.rootOpts) ? caps.rootOpts.filter(o => o && o.id).map(o => ({ id: String(o.id), label: String(o.label || o.id), on: !!o.on })) : [];
+  $('bRoot').hidden = !(caps && caps.root); renderRoot();
+}
+function renderRoot() {
+  const box = $('rootList'); box.innerHTML = '';
+  if (!S.rootOpts.length) { box.textContent = 'The phone did not advertise any root options.'; return; }
+  S.rootOpts.forEach(o => {
+    const l = document.createElement('label'), i = document.createElement('input'); i.type = 'checkbox'; i.checked = o.on; i.dataset.id = o.id; i.disabled = !!o.pending;
+    i.onchange = () => o.id === 'screenoff' ? setBlackout(i.checked) : rootSet(o.id, i.checked);
+    l.append(i, ' ' + o.label); box.appendChild(l);
+  });
+}
+function rootSet(id, on, fromBlackout) {
+  const o = S.rootOpts.find(x => x.id === id); if (!o) return;
+  o.pending = true; renderRoot(); sendInput({ t: 'root', id, on: !!on });
+  clearTimeout(o.tm); o.tm = setTimeout(() => {
+    if (!o.pending) return; o.pending = false; renderRoot();
+    if (id === 'screenoff') { sendInput({ t: 'blackout', on: !!on }); setBlackoutUi(!!on); } else toast('No reply from the phone for "' + o.label + '"');
+  }, 1500);
+}
+function rootSync(id, on) { const o = S.rootOpts.find(x => x.id === id); if (o) { o.on = on; o.pending = false; clearTimeout(o.tm); renderRoot(); } }
+function onRootReply(m) {
+  const o = S.rootOpts.find(x => x.id === m.id); if (!o) return;
+  clearTimeout(o.tm); o.pending = false;
+  if (m.ok === false) {
+    toast('Root: ' + (o.label) + ' failed' + (m.err ? ' — ' + m.err : ''), 4000);
+    if (m.id === 'screenoff') { sendInput({ t: 'blackout', on: !!m.on }); setBlackoutUi(!!m.on); } // fallback to the normal blackout
+  } else { o.on = m.on != null ? !!m.on : o.on; if (m.id === 'screenoff') setBlackoutUi(o.on); }
+  renderRoot();
+}
+function setBlackoutUi(on) { S.blackout = !!on; const btn = $('bBlack'); btn.classList.toggle('on', S.blackout); btn.textContent = S.blackout ? '☀️' : '⬛'; }
 function toggleBlackout() { setBlackout(!S.blackout); }
 
 /* ---------------- Sending input ---------------- */
@@ -2796,6 +2929,7 @@ const keyMsg = (a, code, key) => sendInput({ t: 'key', a, code, key });
 
 /* ---------------- Signaling ---------------- */
 function iceServers() {
+  if (LOCAL_MODE || settings.localOnly) return []; // host candidates only: LAN / USB tether / hotspot
   const s = [{ urls: settings.stun || 'stun:stun.l.google.com:19302' }];
   if (settings.turn) s.push({ urls: settings.turn, username: settings.tu, credential: settings.tc });
   return s;
@@ -2805,7 +2939,7 @@ class Signal {
   open() {
     this.closed = false;
     if (settings.sig === 'own') {
-      const url = settings.ws || ((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+      const url = settings.ws || ((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/');
       this.ws = new WebSocket(url);
       this.ws.onopen = () => { this.send({ type: 'pair', code: this.code, role: 'web', bid: browserId(), ua: browserLabel() }); this.onstate('open'); };
       this.ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } this.onmsg(m); };
@@ -2989,6 +3123,7 @@ function startRtc(code) {
     if (!e.streams[0]) st.addTrack(e.track);
     S.stream = st; video.srcObject = st;
     try { e.receiver.jitterBufferTarget = 0; e.receiver.playoutDelayHint = 0; } catch {}
+    video.disableRemotePlayback = true;
     applyAudio();
     tryPlay();
   };
@@ -3032,7 +3167,9 @@ function startRtc(code) {
     if (S.dc) return;
     if (st === 'error') {
       const detail = (info && info.error) ? ' (' + info.error + ')' : '';
-      conn("Can't reach the pairing server (ntfy.sh) — network filter?" + detail);
+      conn(settings.sig === 'own' ? "Can't reach the signaling server " + (LOCAL_MODE ? 'on the phone — is RemotePlay running and on the same network?' : '') + detail : "Can't reach the pairing server (ntfy.sh) — network filter?" + detail);
+    } else if (st === 'closed' && settings.sig === 'own') {
+      conn('Lost the connection to the signaling server. Tap Retry.');
     } else if (st === 'open' && info && info.transport && pc.connectionState === 'new') {
       const names = { ws: 'WebSocket', sse: 'SSE', poll: 'HTTP poll' };
       conn(`Waiting for phone… enter code ${code} in the app · via ${names[info.transport] || info.transport}`);
@@ -3058,6 +3195,7 @@ function onPhoneMsg(m) {
     applyPhoneSize(m);
     saveDevice({ kind: 'rtc', code: S.code, name: m.name || 'Android phone' });
     if (m.caps && m.caps.audio === false) setAudioAvailable(false);
+    setRootCaps(m.caps);
   } else if (m.t === 'stats') {
     Object.assign(S.phone, m);
     applyPhoneSize(m);
@@ -3069,8 +3207,10 @@ function onPhoneMsg(m) {
   } else if (m.t === 'audio' || m.type === 'audio') {
     if (m.available != null) setAudioAvailable(!!m.available);
     if (m.on != null) setAudio(!!m.on, { fromPhone: true });
+  } else if (m.t === 'root') {
+    onRootReply(m);
   } else if ((m.t === 'blackout' || m.type === 'blackout') && m.on != null) {
-    setBlackout(!!m.on, { fromPhone: true });
+    rootSync('screenoff', !!m.on); setBlackout(!!m.on, { fromPhone: true });
   } else if ((m.t === 'clip' || m.t === 'clipboard') && (m.text != null || m.content != null)) {
     navigator.clipboard && navigator.clipboard.writeText(m.text ?? m.content).then(() => toast('Phone clipboard copied'), () => {});
   } else if (m.t === 'file') {
@@ -3083,10 +3223,21 @@ const recvFile = {
   chunk(m) { const f = this.f[m.id]; if (f) f.parts.push(Uint8Array.from(atob(m.data), c => c.charCodeAt(0))); },
   end(m) { const f = this.f[m.id]; if (!f) return; delete this.f[m.id]; download(new Blob(f.parts, { type: f.m.mime || 'application/octet-stream' }), f.m.name || 'file'); toast('Received ' + f.m.name); },
 };
+function connType(l, r) {
+  const lt = l && l.candidateType, rt = r && r.candidateType;
+  if (lt === 'relay' || rt === 'relay') return 'relay';
+  if (lt === 'host' && rt === 'host') return 'lan';
+  return 'direct';
+}
+function netBadge(t) {
+  const b = $('netBadge'); if (!b) return; S.net = t;
+  const L = { lan: ['Wired/LAN direct', 'Direct local connection (same network, USB tether or hotspot) — lowest latency'], direct: ['Direct', 'Direct peer-to-peer connection through NAT'], relay: ['Relayed', 'Traffic goes through a TURN relay — higher latency'] }[t];
+  b.hidden = false; b.textContent = L[0]; b.title = L[1]; b.dataset.t = t;
+}
 async function pollStats() {
   if (!S.pc) return;
-  let fps = 0, br = 0, codec = '', rtt = null, jb = 0;
-  const rep = await S.pc.getStats(); const codecs = {};
+  let fps = 0, br = 0, codec = '', rtt = null, jb = 0, pair = null;
+  const rep = await S.pc.getStats(); const codecs = {}, cands = {};
   rep.forEach(r => { if (r.type === 'codec') codecs[r.id] = r.mimeType; });
   rep.forEach(r => {
     if (r.type === 'inbound-rtp' && r.kind === 'video') {
@@ -3095,8 +3246,10 @@ async function pollStats() {
       S.lastBytes = r.bytesReceived; S.lastTs = r.timestamp;
       if (r.jitterBufferEmittedCount) jb = r.jitterBufferDelay / r.jitterBufferEmittedCount * 1000;
     }
-    if (r.type === 'candidate-pair' && r.state === 'succeeded' && r.nominated) rtt = r.currentRoundTripTime;
+    if (r.type === 'local-candidate' || r.type === 'remote-candidate') cands[r.id] = r;
+    if (r.type === 'candidate-pair' && r.state === 'succeeded' && r.nominated) { rtt = r.currentRoundTripTime; pair = r; }
   });
+  if (pair) netBadge(connType(cands[pair.localCandidateId], cands[pair.remoteCandidateId]));
   $('oFps').textContent = fps ? fps.toFixed(0) : '–';
   $('oBr').textContent = br ? (br / 1000).toFixed(1) + ' Mbps' : '–';
   $('oLat').textContent = rtt != null ? Math.round(rtt * 500 + jb) + ' ms' : '–';
@@ -3202,6 +3355,12 @@ function teardown(keepUi) {
   $('vlayer').hidden = true; S.edit = false; S.rot = 0; S.vw = 0; S.vh = 0; S.phoneRot = null; S.blackout = false; closePip(true); applyRotation(); setBlackout(false, { fromPhone: true });
 }
 function endSession() { teardown(); show('home'); renderDevices(); }
+S.lowLat = store.get('lowLat', true);
+function applyLatency() {
+  const low = S.lowLat || (PROFILES[S.profile] || {}).lowDelay;
+  if (S.pc) S.pc.getReceivers().forEach(r => { const z = r.track.kind === 'audio' || low; try { r.jitterBufferTarget = z ? 0 : null; r.playoutDelayHint = z ? 0 : null; } catch {} });
+  const b = $('bLow'); if (b) { b.classList.toggle('on', !!S.lowLat); b.title = S.lowLat ? 'Low-latency mode (smaller buffer, may stutter) — click for smoother quality mode' : 'Quality mode (larger buffer, smoother) — click for low latency'; }
+}
 function sendQuality() {
   if (S.mode !== 'rtc') return;
   sendInput({ t: 'quality', preset: $('bPreset').value, fps: +$('bFps').value, bitrate: ({ quality: 20000, balanced: 12000, performance: 6000, gaming: 10000 })[$('bPreset').value] * 1000, width: +$('bRes').value });
@@ -3210,7 +3369,7 @@ function applyProfile(p, silent) {
   S.profile = p; const c = PROFILES[p]; $('bProfile').value = p;
   $('bPreset').value = c.preset; $('bFps').value = c.fps; $('bRes').value = c.res; $('overlay').hidden = !c.overlay; $('bOverlay').classList.toggle('on', c.overlay);
   renderLayout(); sendQuality();
-  if (S.pc) S.pc.getReceivers().forEach(r => { try { r.jitterBufferTarget = (r.track.kind === 'audio' || c.lowDelay) ? 0 : null; if (r.track.kind === 'audio' || c.lowDelay) r.playoutDelayHint = 0; } catch {} });
+  applyLatency();
   if (!silent) toast(p[0].toUpperCase() + p.slice(1) + ' profile');
 }
 function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
@@ -3312,28 +3471,45 @@ function setVolume(v) {
 }
 
 /* ---------------- Mouse -> touch, wheel, right click ---------------- */
-let mouseDown = false, camDown = false, pendingMove = null, mouseId = 0;
+let mouseDown = false, pendingMove = null, mouseId = 0, rawSeen = false;
 const layer = $('vlayer');
 function gaming() { return S.profile === 'gaming' && S.mode === 'rtc'; }
+const ctrlsOf = t => layout.controls.filter(c => c.type === t);
+// unique pointer id per control: joy/tap 100+i, camera 200+i, mouse-click 300+i (0 = plain mouse drag, 50 = wheel)
+const pidOf = c => { const i = layout.controls.indexOf(c); return c.type === 'look' ? 200 + i : c.type === 'mouse' ? 300 + i : 100 + i; };
+const rtState = new Map();
+const RS = c => { let s = rtState.get(c.id); if (!s) rtState.set(c.id, s = {}); return s; };
+const inRegion = (c, p) => p.x >= c.x0 && p.x <= c.x1 && p.y >= c.y0 && p.y <= c.y1;
 function onPtrDown(e) {
   if (!S.mode) return; e.preventDefault(); $('stage').focus?.();
+  if (gaming() && S.lock && !S.edit) { const m = ctrlsOf('mouse').find(c => c.button === e.button); if (m) { tapDown(m); } return; }
   if (e.button === 2) { keyMsg('down', 'BrowserBack', 'GoBack'); keyMsg('up', 'BrowserBack', 'GoBack'); return; }
   if (e.button === 1) { keyMsg('down', 'BrowserHome', 'GoHome'); keyMsg('up', 'BrowserHome', 'GoHome'); return; }
   if (e.button !== 0) return;
-  if (gaming() && S.lock) return;
   const p = norm(e); mouseDown = true; e.target.setPointerCapture?.(e.pointerId);
-  mouseId = gaming() && p.x > layout.camera.split ? 200 : 0;
+  const lc = gaming() && !S.edit ? ctrlsOf('look').find(c => inRegion(c, p)) : null;
+  mouseId = lc ? pidOf(lc) : 0;
   touch('down', p.x, p.y, mouseId);
 }
 function onPtrMove(e) {
-  if (!S.mode) return;
-  if (gaming() && S.lock && document.pointerLockElement) return camMove(e.movementX, e.movementY);
+  if (!S.mode || rawSeen) return;
+  if (gaming() && S.lock && document.pointerLockElement) return lookMove(e.movementX, e.movementY);
   if (!mouseDown) return; pendingMove = norm(e);
 }
-function onPtrUp(e) { if (!mouseDown) return; mouseDown = false; const p = norm(e); flushMove(); touch('up', p.x, p.y, mouseId); }
+// high-rate input where supported (Chromium): pointerrawupdate; pointermove is ignored once raw events are seen
+function onRaw(e) {
+  rawSeen = true; if (!S.mode) return;
+  if (gaming() && S.lock && document.pointerLockElement) return lookMove(e.movementX, e.movementY);
+  if (mouseDown) pendingMove = norm(e);
+}
+function onPtrUp(e) {
+  if (gaming()) for (const m of ctrlsOf('mouse')) if (m.button === e.button && RS(m).down) tapUp(m);
+  if (!mouseDown) return; mouseDown = false; const p = norm(e); flushMove(); touch('up', p.x, p.y, mouseId);
+}
 function flushMove() { if (pendingMove) { touch('move', pendingMove.x, pendingMove.y, mouseId); pendingMove = null; } }
 for (const el of [video, dcanvas]) {
   el.addEventListener('pointerdown', onPtrDown); el.addEventListener('pointermove', onPtrMove); el.addEventListener('pointerup', onPtrUp); el.addEventListener('pointercancel', onPtrUp);
+  if ('onpointerrawupdate' in window) el.addEventListener('pointerrawupdate', onRaw);
   el.addEventListener('contextmenu', e => e.preventDefault());
   el.addEventListener('wheel', e => { e.preventDefault(); wheel(e); }, { passive: false });
 }
@@ -3350,12 +3526,16 @@ async function wheel(e) {
   for (let i = 1; i <= steps; i++) { await new Promise(r => setTimeout(r, 16)); const p = visToPhone(vx, clamp(vy - d * i / steps)); touch('move', p.x, p.y, id); }
   const p1 = visToPhone(vx, clamp(vy - d)); touch('up', p1.x, p1.y, id); wheelBusy = false;
 }
-/* pointer-lock camera */
-let cam = { x: 0, y: 0, on: false };
-function camStart() { cam.x = layout.camera.ax; cam.y = layout.camera.ay; cam.on = true; touch('down', cam.x, cam.y, 200); }
-function camEnd() { if (cam.on) { touch('up', cam.x, cam.y, 200); cam.on = false; } }
-function camMove(dx, dy) {
-  if (!cam.on) camStart(); const r = contentRect(), k = layout.camera.sens;
+
+/* ---------------- Key mapper runtime ---------------- */
+// camera: pointer-locked mouse movement drags a finger inside the region; near the edge it is lifted and re-placed at the anchor
+const lookCtrl = () => ctrlsOf('look')[0];
+function lookStart(c) { const s = RS(c); s.x = c.ax; s.y = c.ay; s.on = true; touch('down', s.x, s.y, pidOf(c)); }
+function lookEnd(c) { const s = RS(c); if (s.on) { touch('up', s.x, s.y, pidOf(c)); s.on = false; } s.pend = null; }
+function lookMove(dx, dy) {
+  const c = lookCtrl(); if (!c || S.edit) return; const s = RS(c);
+  if (!s.on) { if (performance.now() < (s.hold || 0)) return; lookStart(c); }
+  const r = contentRect(), k = c.sens || 1.4;
   const dvx = dx * k / (r.width || 1), dvy = dy * k / (r.height || 1);
   let px, py;
   switch (effectiveRot()) {
@@ -3364,123 +3544,236 @@ function camMove(dx, dy) {
     case 270: px = -dvy; py = dvx; break;
     default:  px = dvx; py = dvy;
   }
-  cam.x += px; cam.y += py;
-  if (cam.x < .52 || cam.x > .98 || cam.y < .08 || cam.y > .92) { camEnd(); camStart(); return; }
-  pendingCam = { x: cam.x, y: cam.y };
+  s.x += px; s.y += py;
+  if (!inRegion(c, s)) { lookEnd(c); s.hold = performance.now() + 30; return; } // lift now, re-place >=30 ms later (APK needs the up to flush)
+  s.pend = { x: s.x, y: s.y };
 }
-let pendingCam = null;
+function lookFlush() { const c = lookCtrl(); if (!c) return; const s = RS(c); if (s.pend && s.on) { touch('move', s.pend.x, s.pend.y, pidOf(c)); } if (s) s.pend = null; }
 function toggleLock() {
   if (!gaming()) return toast('Pointer lock is for the Gaming profile');
   if (document.pointerLockElement) document.exitPointerLock(); else video.requestPointerLock?.();
 }
-document.addEventListener('pointerlockchange', () => { S.lock = !!document.pointerLockElement; $('bLock').classList.toggle('on', S.lock); if (!S.lock) camEnd(); else toast('Mouse look on — press Esc to release'); });
+document.addEventListener('pointerlockchange', () => { S.lock = !!document.pointerLockElement; $('bLock').classList.toggle('on', S.lock); if (!S.lock) { const c = lookCtrl(); c && lookEnd(c); ctrlsOf('mouse').forEach(tapUp); } else toast('Mouse look on — press Esc to release'); });
 
-/* ---------------- Keyboard (+ WASD → virtual joystick) ---------------- */
-const held = new Set(); let shift = false;
-const btnByCode = () => Object.fromEntries(layout.btns.map(b => [b.code, b]));
-function virtDown(b) { if (b.down) return; b.down = true; const i = layout.btns.indexOf(b); touch('down', b.x, b.y, 101 + i); setBtnClass(b, true); }
-function virtUp(b) { if (!b.down) return; b.down = false; const i = layout.btns.indexOf(b); touch('up', b.x, b.y, 101 + i); setBtnClass(b, false); }
-function setBtnClass(b, on) { const el = layer.querySelector(`[data-id="${b.id}"]`); el && el.classList.toggle('p', on); }
-function releaseAll() { held.clear(); layout.btns.forEach(b => b.down && virtUp(b)); joy.stop(); camEnd(); if (mouseDown) { mouseDown = false; touch('up', 0, 0, mouseId); } }
+/* tap buttons */
+function setCls(c, on) { const el = layer.querySelector(`[data-id="${c.id}"]`); el && el.classList.toggle('p', on); }
+function tapDown(c) { const s = RS(c); if (s.down) return; s.down = true; touch('down', c.x, c.y, pidOf(c)); setCls(c, true); }
+function tapUp(c) { const s = RS(c); if (!s.down) return; s.down = false; touch('up', c.x, c.y, pidOf(c)); setCls(c, false); }
+
+/* keyboard → controls. Only keys used by the active profile are captured; everything else keeps working. */
+const heldKeys = new Set(); let shift = false;
+const JOYKEYS = { wasd: ['KeyW', 'KeyA', 'KeyS', 'KeyD'], arrows: ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] };
+function mappedCodes() {
+  const s = new Set();
+  for (const c of layout.controls) {
+    if (c.type === 'tap' && c.code) s.add(c.code);
+    if (c.type === 'joy') { if (c.wasd !== false) JOYKEYS.wasd.forEach(k => s.add(k)); if (c.arrows) JOYKEYS.arrows.forEach(k => s.add(k)); }
+  }
+  return s;
+}
+const isMapped = code => gaming() && mappedCodes().has(code);
+const KEYNAMES = { Space: 'Space', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', ShiftLeft: 'Shift', ShiftRight: 'Shift', ControlLeft: 'Ctrl', ControlRight: 'Ctrl', Tab: 'Tab', Enter: 'Enter', Backspace: '⌫' };
+const keyLabel = code => KEYNAMES[code] || String(code || '').replace(/^Key|^Digit/, '') || '?';
+function releaseAll() {
+  heldKeys.clear(); shift = false;
+  layout.controls.forEach(c => { if (c.type === 'tap' || c.type === 'mouse') tapUp(c); else if (c.type === 'joy') joyStop(c); else if (c.type === 'look') lookEnd(c); });
+  if (mouseDown) { mouseDown = false; touch('up', 0, 0, mouseId); }
+}
 window.addEventListener('keydown', e => {
-  if (!S.mode || $('dlg').open || e.target.tagName === 'INPUT') return;
+  if (!S.mode || $('dlg').open || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if (S.assign) { // "press a key" for a tap button
+    e.preventDefault(); const c = S.assign; S.assign = null;
+    if (e.code !== 'Escape') { if (!c.label || c.label === keyLabel(c.code)) c.label = keyLabel(e.code); c.code = e.code; saveMaps(); renderLayout(); }
+    return inspect();
+  }
+  if (S.edit && S.sel && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); return delSel(); }
   if (['F5', 'F11', 'F12'].includes(e.key) || (e.ctrlKey && e.shiftKey && /^[IJC]$/i.test(e.key))) return;
   if (e.key === '`') { e.preventDefault(); return toggleLock(); }
-  if ((e.code === 'KeyR' || e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !e.altKey && !(gaming() && !S.edit)) {
-    e.preventDefault(); return cycleRot();
-  }
-  if ((e.code === 'KeyB' || e.key === 'b' || e.key === 'B') && !e.ctrlKey && !e.metaKey && !e.altKey && !(gaming() && btnByCode()['KeyB'])) {
-    e.preventDefault(); return toggleBlackout();
-  }
-  if ((e.code === 'KeyP' || e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey && !gaming()) {
-    e.preventDefault(); return togglePip();
-  }
-  if ((e.code === 'KeyM' || e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey && !e.altKey && !gaming()) {
-    e.preventDefault(); return toggleAudio();
-  }
+  const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+  if (e.code === 'KeyR' && plain && !(gaming() && !S.edit)) { e.preventDefault(); return cycleRot(); }
+  if (e.code === 'KeyB' && plain && !isMapped('KeyB')) { e.preventDefault(); return toggleBlackout(); }
+  if (e.code === 'KeyP' && plain && !gaming()) { e.preventDefault(); return togglePip(); }
+  if (e.code === 'KeyM' && plain && !gaming()) { e.preventDefault(); return toggleAudio(); }
   if (S.edit) return;
   e.preventDefault();
   if (gaming() && !e.metaKey) {
-    if (e.key === 'Shift') { shift = true; return; }
-    if ('KeyW KeyA KeyS KeyD'.includes(e.code) && e.code.length === 4) { held.add(e.code); return; }
-    const b = btnByCode()[e.code]; if (b) { virtDown(b); return; }
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { shift = true; if (!isMapped(e.code)) return; }
+    if (isMapped(e.code)) {
+      const t = layout.controls.find(c => c.type === 'tap' && c.code === e.code);
+      if (t) tapDown(t);
+      if (JOYKEYS.wasd.includes(e.code) || JOYKEYS.arrows.includes(e.code)) heldKeys.add(e.code);
+      return;
+    }
   }
   if (e.code === 'Escape' && !gaming()) { keyMsg('down', 'BrowserBack', 'GoBack'); keyMsg('up', 'BrowserBack', 'GoBack'); return; }
   if (S.profile === 'productivity' && e.ctrlKey && e.key.toLowerCase() === 'v') { sendClip(); return; }
   sendInput({ t: 'key', a: 'down', code: e.code, key: e.key, ctrl: e.ctrlKey || undefined });
 });
 window.addEventListener('keyup', e => {
-  if (!S.mode || $('dlg').open || e.target.tagName === 'INPUT') return;
+  if (!S.mode || $('dlg').open || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
   if (S.edit) return; e.preventDefault();
   if (gaming()) {
-    if (e.key === 'Shift') { shift = false; return; }
-    if (held.delete(e.code)) return;
-    const b = btnByCode()[e.code]; if (b) { virtUp(b); return; }
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { shift = false; if (!isMapped(e.code)) return; }
+    if (isMapped(e.code)) { layout.controls.filter(c => c.type === 'tap' && c.code === e.code).forEach(tapUp); heldKeys.delete(e.code); return; }
   }
   keyMsg('up', e.code, e.key);
 });
 window.addEventListener('blur', () => S.mode && releaseAll());
 
-/* joystick driven by WASD (or mouse on the on-screen stick) */
-const joy = {
-  active: false, cx: 0, cy: 0, tx: 0, ty: 0, mouse: null,
-  vec() {
-    if (this.mouse) return this.mouse;
-    let x = (held.has('KeyD') ? 1 : 0) - (held.has('KeyA') ? 1 : 0), y = (held.has('KeyS') ? 1 : 0) - (held.has('KeyW') ? 1 : 0);
-    const m = Math.hypot(x, y); if (!m) return { x: 0, y: 0 };
-    const mag = shift ? 1 : .6; return { x: x / m * mag, y: y / m * mag }; // diagonals normalized; Shift = sprint (full deflection)
-  },
-  tick() {
-    const v = this.vec(), { vw, vh } = nativeSize(), J = layout.joy, rx = J.r * vh / vw, ry = J.r;
-    const knob = layer.querySelector('.joy i');
-    if (v.x || v.y) {
-      const tx = J.x + v.x * rx, ty = J.y + v.y * ry;
-      if (!this.active) { this.active = true; this.cx = J.x; this.cy = J.y; touch('down', J.x, J.y, 100); }
-      this.cx += (tx - this.cx) * .5; this.cy += (ty - this.cy) * .5;
-      if (Math.abs(tx - this.cx) < 1e-4) this.cx = tx; if (Math.abs(ty - this.cy) < 1e-4) this.cy = ty;
-      touch('move', this.cx, this.cy, 100);
-      if (knob) knob.style.transform = `translate(calc(-50% + ${v.x * 50}%),calc(-50% + ${v.y * 50}%))`;
-    } else if (this.active) this.stop();
-  },
-  stop() { if (this.active) { touch('up', this.cx, this.cy, 100); this.active = false; } const k = layer.querySelector('.joy i'); if (k) k.style.transform = 'translate(-50%,-50%)'; },
-};
+/* joysticks: WASD / arrows (or the mouse on the on-screen stick) → held finger at the centre, moved to centre + r·dir */
+function joyVec(c) {
+  const s = RS(c); if (s.mouse) return s.mouse;
+  const w = c.wasd !== false, a = !!c.arrows, k = (k1, k2) => (w && heldKeys.has(k1)) || (a && heldKeys.has(k2));
+  const x = (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0), y = (k('KeyS', 'ArrowDown') ? 1 : 0) - (k('KeyW', 'ArrowUp') ? 1 : 0);
+  const m = Math.hypot(x, y); if (!m) return { x: 0, y: 0 };
+  const mag = shift ? 1 : (c.mag || 1); return { x: x / m * mag, y: y / m * mag }; // diagonals normalized; Shift = full deflection
+}
+function joyTick(c) {
+  const s = RS(c), v = joyVec(c), { vw, vh } = nativeSize(), rx = c.r * vh / vw, ry = c.r, pid = pidOf(c);
+  const knob = layer.querySelector(`[data-id="${c.id}"] i`);
+  if (v.x || v.y) {
+    const tx = c.x + v.x * rx, ty = c.y + v.y * ry;
+    if (!s.active) { s.active = true; s.cx = c.x; s.cy = c.y; touch('down', c.x, c.y, pid); }
+    s.cx += (tx - s.cx) * .5; s.cy += (ty - s.cy) * .5;
+    if (Math.abs(tx - s.cx) < 1e-4) s.cx = tx; if (Math.abs(ty - s.cy) < 1e-4) s.cy = ty;
+    if (s.cx !== s.lx || s.cy !== s.ly) { touch('move', s.cx, s.cy, pid); s.lx = s.cx; s.ly = s.cy; }
+    if (knob) knob.style.transform = `translate(calc(-50% + ${v.x * 50}%),calc(-50% + ${v.y * 50}%))`;
+  } else if (s.active) joyStop(c);
+}
+function joyStop(c) {
+  const s = RS(c); if (s.active) { touch('up', s.cx, s.cy, pidOf(c)); s.active = false; s.lx = s.ly = null; }
+  const k = layer.querySelector(`[data-id="${c.id}"] i`); if (k) k.style.transform = 'translate(-50%,-50%)';
+}
 
-/* ---------------- Layout overlay + editor ---------------- */
+/* ---------------- Overlay + layout editor ---------------- */
+S.showMap = store.get('showMap', true); S.sel = null; S.assign = null;
 function positionLayer() {
   if (!S.mode || !layer) return;
-  const surf = $('surf');
-  if (surf) Object.assign(layer.style, { left: '0', top: '0', width: '100%', height: '100%' });
+  const surf = $('surf'); if (surf) Object.assign(layer.style, { left: '0', top: '0', width: '100%', height: '100%' });
   const h = (surf && surf.clientHeight) || 0;
-  layer.querySelectorAll('.joy').forEach(el => { const d = layout.joy.r * 2 * h; el.style.width = el.style.height = d + 'px'; });
-  layer.querySelectorAll('.gb').forEach(el => { const b = layout.btns.find(x => x.id === el.dataset.id); if (!b) return; const d = b.s * 2 * h; el.style.width = el.style.height = d + 'px'; });
+  layout.controls.forEach(c => {
+    const el = layer.querySelector(`[data-id="${c.id}"]`); if (!el) return;
+    if (c.type === 'joy') el.style.width = el.style.height = c.r * 2 * h + 'px';
+    else if (c.type !== 'look') el.style.width = el.style.height = c.s * 2 * h + 'px';
+  });
 }
 function renderLayout() {
-  layer.innerHTML = ''; const on = gaming() || (S.edit && S.mode === 'rtc'); layer.hidden = !on; layer.classList.toggle('edit', S.edit);
+  layer.innerHTML = ''; const on = gaming() || (S.edit && S.mode === 'rtc'); layer.hidden = !on;
+  layer.classList.toggle('edit', S.edit); layer.classList.toggle('quiet', !S.edit && !S.showMap);
   if (!on) return;
-  const j = document.createElement('div'); j.className = 'joy'; j.innerHTML = '<i></i>'; j.style.left = layout.joy.x * 100 + '%'; j.style.top = layout.joy.y * 100 + '%'; layer.appendChild(j);
-  wireDrag(j, p => { layout.joy.x = p.x; layout.joy.y = p.y; }, e => { if (S.edit) return; const r = j.getBoundingClientRect(); const mv = ev => { const R = r.width / 2; let vx = (ev.clientX - r.left - R) / R, vy = (ev.clientY - r.top - R) / R; const m = Math.hypot(vx, vy); if (m > 1) { vx /= m; vy /= m; } let x, y; switch (effectiveRot()) { case 90: x = vy; y = -vx; break; case 180: x = -vx; y = -vy; break; case 270: x = -vy; y = vx; break; default: x = vx; y = vy; } joy.mouse = { x, y }; }; mv(e); const up = () => { joy.mouse = null; window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); }; window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); });
-  layout.btns.forEach(b => {
-    const el = document.createElement('div'); el.className = 'gb'; el.dataset.id = b.id; el.innerHTML = b.label + (b.code === 'Space' ? '<small>Space</small>' : ''); el.style.left = b.x * 100 + '%'; el.style.top = b.y * 100 + '%'; layer.appendChild(el);
-    wireDrag(el, p => { b.x = p.x; b.y = p.y; }, () => { if (S.edit) return; virtDown(b); const up = () => { virtUp(b); window.removeEventListener('pointerup', up); }; window.addEventListener('pointerup', up); });
+  layout.controls.forEach(c => {
+    const el = document.createElement('div'); el.dataset.id = c.id;
+    if (c.type === 'joy') { el.className = 'joy'; el.innerHTML = '<i></i><small>' + (c.label || '') + '</small>'; }
+    else if (c.type === 'look') { el.className = 'lookarea'; el.innerHTML = '<small>' + (c.label || 'Camera') + '</small><u></u>'; }
+    else { el.className = 'gb' + (c.type === 'mouse' ? ' mc' : ''); el.innerHTML = (c.label || '') + '<small>' + (c.type === 'mouse' ? (c.button === 2 ? 'R-click' : 'L-click') : (c.label === keyLabel(c.code) ? '' : keyLabel(c.code))) + '</small>'; }
+    placeEl(c, el); layer.appendChild(el);
+    el.addEventListener('pointerdown', e => {
+      if (e.button !== 0 && e.button !== undefined && S.edit === false) return;
+      if (S.edit) { e.stopPropagation(); e.preventDefault(); select(c); return dragCtrl(c, el, e, e.target.classList.contains('rh') ? 'size' : 'move'); }
+      if (c.type === 'look') return;
+      e.stopPropagation(); e.preventDefault();
+      if (c.type === 'tap') { tapDown(c); const up = () => { tapUp(c); window.removeEventListener('pointerup', up); }; window.addEventListener('pointerup', up); }
+      else if (c.type === 'joy') onScreenStick(c, el);
+    });
+    if (S.edit) { const h = document.createElement('b'); h.className = 'rh'; el.appendChild(h); }
   });
+  if (S.edit && S.sel) { const c = layout.controls.find(x => x.id === S.sel); if (c) layer.querySelector(`[data-id="${c.id}"]`)?.classList.add('sel'); else S.sel = null; }
   positionLayer();
 }
-function wireDrag(el, setPos, onPress) {
-  el.addEventListener('pointerdown', e => {
-    e.stopPropagation(); e.preventDefault();
-    if (!S.edit) return onPress(e);
-    const mv = ev => { const p = norm(ev); setPos(p); el.style.left = p.x * 100 + '%'; el.style.top = p.y * 100 + '%'; };
-    const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); store.set('layout', layout); };
-    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
-  });
+function placeEl(c, el) {
+  if (c.type === 'look') Object.assign(el.style, { left: c.x0 * 100 + '%', top: c.y0 * 100 + '%', width: (c.x1 - c.x0) * 100 + '%', height: (c.y1 - c.y0) * 100 + '%' });
+  else { el.style.left = c.x * 100 + '%'; el.style.top = c.y * 100 + '%'; }
 }
+function onScreenStick(c, el) {
+  const r = el.getBoundingClientRect(), s = RS(c);
+  const mv = ev => {
+    const R = r.width / 2; let vx = (ev.clientX - r.left - R) / R, vy = (ev.clientY - r.top - R) / R; const m = Math.hypot(vx, vy); if (m > 1) { vx /= m; vy /= m; }
+    let x, y; switch (effectiveRot()) { case 90: x = vy; y = -vx; break; case 180: x = -vx; y = -vy; break; case 270: x = -vy; y = vx; break; default: x = vx; y = vy; }
+    s.mouse = { x, y };
+  };
+  const up = () => { s.mouse = null; window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
+  window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+}
+function dragCtrl(c, el, e0, mode) {
+  const p0 = norm(e0), start = JSON.parse(JSON.stringify(c)), { vw, vh } = nativeSize();
+  const mv = ev => {
+    const p = norm(ev);
+    if (mode === 'size') {
+      if (c.type === 'look') { c.x1 = clamp(p.x, c.x0 + .05); c.y1 = clamp(p.y, c.y0 + .05); c.ax = clamp(c.ax, c.x0, c.x1); c.ay = clamp(c.ay, c.y0, c.y1); }
+      else { const d = Math.hypot((p.x - c.x) * vw, (p.y - c.y) * vh) / vh; if (c.type === 'joy') c.r = clamp(d, .04, .3); else c.s = clamp(d, .02, .2); }
+    } else {
+      const dx = p.x - p0.x, dy = p.y - p0.y;
+      if (c.type === 'look') { const w = start.x1 - start.x0, h = start.y1 - start.y0; c.x0 = clamp(start.x0 + dx, 0, 1 - w); c.y0 = clamp(start.y0 + dy, 0, 1 - h); c.x1 = c.x0 + w; c.y1 = c.y0 + h; c.ax = clamp(start.ax + (c.x0 - start.x0), c.x0, c.x1); c.ay = clamp(start.ay + (c.y0 - start.y0), c.y0, c.y1); }
+      else { c.x = clamp(start.x + dx); c.y = clamp(start.y + dy); }
+    }
+    placeEl(c, el); positionLayer();
+  };
+  const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); saveMaps(); };
+  window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+}
+function select(c) { S.sel = c.id; layer.querySelectorAll('.sel').forEach(x => x.classList.remove('sel')); layer.querySelector(`[data-id="${c.id}"]`)?.classList.add('sel'); inspect(); }
+function delSel() { layout.controls = layout.controls.filter(c => c.id !== S.sel); S.sel = null; saveMaps(); maps.list[maps.active] = layout; renderLayout(); inspect(); }
+function addControl(type) {
+  if (layout.controls.length >= MAX_CONTROLS) return toast('Too many controls');
+  const base = { tap: { type: 'tap', label: 'Key', code: '', x: .5, y: .5, s: .06 }, joy: { type: 'joy', label: 'Move', x: .15, y: .65, r: .11, wasd: true, arrows: false, mag: 1 },
+    look: { type: 'look', label: 'Camera', x0: .5, y0: .1, x1: .98, y1: .9, ax: .74, ay: .5, sens: 1.4 }, mouse: { type: 'mouse', label: 'Click', button: 0, x: .5, y: .5, s: .06 } }[type];
+  const c = sanitizeControl(base); layout.controls.push(c); saveMaps(); renderLayout(); select(c);
+  if (type === 'tap') { S.assign = c; inspect(); }
+}
+function inspect() {
+  const box = $('mpInsp'); if (!box) return; const c = layout.controls.find(x => x.id === S.sel);
+  if (!c) { box.textContent = S.edit ? 'Click a control to edit it, or add one above.' : ''; return; }
+  box.innerHTML = '';
+  const row = (...els) => { const d = document.createElement('div'); d.className = 'mp-row'; els.forEach(x => d.appendChild(x)); box.appendChild(d); };
+  const btn = (t, f) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.onclick = f; return b; };
+  const lab = document.createElement('input'); lab.value = c.label || ''; lab.maxLength = 10; lab.placeholder = 'Label'; lab.oninput = () => { c.label = lab.value; saveMaps(); const sm = layer.querySelector(`[data-id="${c.id}"]`); if (sm) { const keep = sm.querySelector('.rh'); renderLayout(); } };
+  lab.onchange = () => renderLayout();
+  const typeName = { tap: 'Tap button', joy: 'Joystick', look: 'Camera area', mouse: 'Mouse click' }[c.type];
+  const title = document.createElement('b'); title.textContent = typeName;
+  row(title, lab, btn('🗑 Delete', delSel));
+  const chk = (t, v, f) => { const l = document.createElement('label'); const i = document.createElement('input'); i.type = 'checkbox'; i.checked = v; i.onchange = () => { f(i.checked); saveMaps(); renderLayout(); }; l.append(i, ' ' + t); return l; };
+  if (c.type === 'tap') row(btn(S.assign === c ? 'Press a key… (Esc cancels)' : 'Key: ' + keyLabel(c.code) + ' — change', () => { S.assign = c; inspect(); }));
+  if (c.type === 'joy') row(chk('WASD', c.wasd !== false, v => c.wasd = v), chk('Arrow keys', !!c.arrows, v => c.arrows = v), chk('Full speed', (c.mag || 1) >= 1, v => c.mag = v ? 1 : .6));
+  if (c.type === 'mouse') { const sel = document.createElement('select'); sel.innerHTML = '<option value="0">Left click</option><option value="2">Right click</option>'; sel.value = c.button; sel.onchange = () => { c.button = +sel.value; saveMaps(); renderLayout(); }; row(sel); }
+  if (c.type === 'look') {
+    const r = document.createElement('input'); r.type = 'range'; r.min = .2; r.max = 4; r.step = .1; r.value = c.sens; r.oninput = () => { c.sens = +r.value; saveMaps(); sv.textContent = (+r.value).toFixed(1) + '×'; };
+    const sv = document.createElement('span'); sv.textContent = (+c.sens).toFixed(1) + '×'; const l = document.createElement('label'); l.append('Sensitivity ', r, sv); row(l);
+    row(btn('Click 🖱 (or `) in-game to lock the mouse; Esc releases', () => {}));
+    box.lastChild.firstChild.disabled = true;
+  }
+}
+function refreshProfiles() {
+  const sel = $('mpProfile'); if (!sel) return; sel.innerHTML = '';
+  Object.keys(maps.list).forEach(n => { const o = document.createElement('option'); o.value = o.textContent = n; sel.appendChild(o); }); sel.value = maps.active;
+  const ps = $('mpPreset'); ps.innerHTML = '<option value="">Add preset…</option>'; Object.keys(PRESETS).forEach(n => { const o = document.createElement('option'); o.value = o.textContent = n; ps.appendChild(o); });
+}
+function useProfile(name) { releaseAll(); maps.active = name; layout = maps.list[name]; saveMaps(); S.sel = null; S.assign = null; renderLayout(); refreshProfiles(); inspect(); }
+function uniqueName(n) { n = (n || 'Profile').trim().slice(0, 30) || 'Profile'; let k = n, i = 2; while (maps.list[k]) k = n + ' ' + i++; return k; }
+$('mpProfile').onchange = e => useProfile(e.target.value);
+$('mpNew').onclick = () => { const n = prompt('Name for the new profile (e.g. the game):', 'My game'); if (!n) return; const k = uniqueName(n); maps.list[k] = { controls: [] }; useProfile(k); };
+$('mpRename').onclick = () => { const n = prompt('Rename profile:', maps.active); if (!n || n === maps.active) return; const k = uniqueName(n); maps.list[k] = layout; delete maps.list[maps.active]; maps.active = k; saveMaps(); refreshProfiles(); };
+$('mpDel').onclick = () => { if (Object.keys(maps.list).length < 2) return toast('Keep at least one profile'); if (!confirm('Delete profile "' + maps.active + '"?')) return; delete maps.list[maps.active]; useProfile(Object.keys(maps.list)[0]); };
+$('mpPreset').onchange = e => { const n = e.target.value; if (!n) return; const k = uniqueName(n); maps.list[k] = sanitizeProfile(PRESETS[n]()); useProfile(k); toast('Added "' + k + '"'); };
+$('mpExport').onclick = () => download(new Blob([JSON.stringify({ rpLayout: 1, name: maps.active, controls: layout.controls.map(({ id, ...r }) => r) }, null, 1)], { type: 'application/json' }), 'remoteplay-layout-' + maps.active.replace(/[^\w-]+/g, '_') + '.json');
+$('mpImport').onclick = () => $('mpFile').click();
+$('mpFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text()); const p = sanitizeProfile(Array.isArray(j) ? { controls: j } : j);
+    if (!p.controls.length) throw new Error('no controls'); const k = uniqueName(j.name || f.name.replace(/\.json$/i, '')); maps.list[k] = p; useProfile(k); toast('Imported "' + k + '"');
+  } catch { toast('Not a valid layout file'); }
+};
+$('mpAddTap').onclick = () => addControl('tap'); $('mpAddJoy').onclick = () => addControl('joy'); $('mpAddLook').onclick = () => addControl('look'); $('mpAddClick').onclick = () => addControl('mouse');
+$('mpLabels').checked = S.showMap; $('mpLabels').onchange = e => { S.showMap = e.target.checked; store.set('showMap', S.showMap); renderLayout(); };
+$('mpDone').onclick = () => S.edit && toggleEdit();
+refreshProfiles();
 function toggleEdit() {
   if (S.mode !== 'rtc') return toast('Layout editor is for WebRTC sessions');
-  S.edit = !S.edit; releaseAll(); renderLayout(); $('bEdit').classList.toggle('on', S.edit);
-  if (!S.edit) { store.set('layout', layout); toast('Layout saved'); }
+  S.edit = !S.edit; releaseAll(); S.assign = null; S.sel = null; renderLayout(); $('bEdit').classList.toggle('on', S.edit); $('mapper').hidden = !S.edit; inspect();
+  if (!S.edit) { saveMaps(); toast('Layout saved'); }
   else if (!gaming()) toast('Preview — switch to the Gaming profile to use the layout');
 }
-$('bEdit').addEventListener('contextmenu', e => { e.preventDefault(); layout = JSON.parse(JSON.stringify(DEFAULT_LAYOUT)); store.set('layout', layout); renderLayout(); toast('Layout reset to default'); });
+$('bEdit').addEventListener('contextmenu', e => { e.preventDefault(); const n = maps.active; maps.list[n] = sanitizeProfile(PRESETS[n] ? PRESETS[n]() : PRESETS.Default()); useProfile(n); toast('Profile reset to ' + (PRESETS[n] ? 'its preset' : 'Default')); });
 new ResizeObserver(() => applyRotation()).observe($('stage')); video.addEventListener('loadedmetadata', applyRotation); video.addEventListener('resize', applyRotation);
 
 /* ---------------- Gamepad (real + virtual) ---------------- */
@@ -3511,8 +3804,8 @@ function startLoops() {
   cancelAnimationFrame(S.raf);
   const loop = () => {
     if (!S.mode) return;
-    flushMove(); if (pendingCam) { touch('move', pendingCam.x, pendingCam.y, 200); pendingCam = null; }
-    if (gaming()) joy.tick(); pollPad();
+    flushMove(); lookFlush();
+    if (gaming() && !S.edit) ctrlsOf('joy').forEach(joyTick); pollPad();
     if (S.mode === 'lan' && S.lan) { /* fps counter */ const n = performance.now(); if (!S.lanT || n - S.lanT > 1000) { $('oFps').textContent = S.lan.frames || 0; S.lan.frames = 0; S.lanT = n; $('oLat').textContent = '–'; $('oCodec').textContent = 'H.264'; $('oBr').textContent = '–'; } }
     S.raf = requestAnimationFrame(loop);
   };
@@ -3534,7 +3827,7 @@ let hostCode = randCode();
 function drawQr() {
   $('qrCode').textContent = hostCode.slice(0, 3) + ' ' + hostCode.slice(3);
   const u = new URL(location.href); u.search = ''; u.hash = ''; u.searchParams.set('code', hostCode);
-  if (settings.sig === 'own' && settings.ws) u.searchParams.set('ws', settings.ws);
+  if (LOCAL_MODE) u.searchParams.set('local', '1'); else if (settings.sig === 'own' && settings.ws) u.searchParams.set('ws', settings.ws);
   try { const q = qrcode(0, 'M'); q.addData(u.toString()); q.make(); $('qr').innerHTML = q.createSvgTag({ scalable: true, margin: 0 }); } catch (e) { $('qr').textContent = 'QR error'; dbg(e); }
   $('qr').title = u.toString();
 }
@@ -3703,7 +3996,8 @@ if ($('soundPrompt')) $('soundPrompt').onclick = () => { setAudio(true); tryPlay
 applyAudio();
 $('bFile').onclick = () => $('fileIn').click(); $('fileIn').onchange = e => e.target.files[0] && sendFile(e.target.files[0]);
 $('bFull').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('stage').requestFullscreen?.();
-$('bLock').onclick = toggleLock; $('bEdit').onclick = toggleEdit; $('bRot').onclick = cycleRot; $('bBlack').onclick = toggleBlackout; $('bPip').onclick = togglePip;
+$('bLock').onclick = toggleLock; $('bEdit').onclick = toggleEdit; $('bRot').onclick = cycleRot; $('bBlack').onclick = toggleBlackout; $('bLow').onclick = () => { S.lowLat = !S.lowLat; store.set('lowLat', S.lowLat); applyLatency(); toast(S.lowLat ? 'Low-latency mode' : 'Quality mode (smoother)'); }; $('bRoot').onclick = () => { $('rootPanel').hidden = !$('rootPanel').hidden; };
+applyLatency(); $('bPip').onclick = togglePip;
 document.querySelectorAll('#orientHome button, #orientBar button').forEach(b => b.addEventListener('click', () => setOrient(b.dataset.orient)));
 syncOrientUI();
 $('bOverlay').onclick = () => { $('overlay').hidden = !$('overlay').hidden; $('bOverlay').classList.toggle('on', !$('overlay').hidden); };
@@ -3748,18 +4042,18 @@ document.addEventListener('paste', e => { if (S.mode && e.target.tagName !== 'IN
 
 /* settings */
 $('btnSettings').onclick = () => {
-  $('sSig').value = settings.sig; $('sWs').value = settings.ws; $('sStun').value = settings.stun; $('sTurn').value = settings.turn; $('sTu').value = settings.tu; $('sTc').value = settings.tc; $('sCodec').value = settings.codec; $('dlg').showModal();
+  $('sSig').value = settings.sig; $('sWs').value = settings.ws; $('sStun').value = settings.stun; $('sTurn').value = settings.turn; $('sTu').value = settings.tu; $('sTc').value = settings.tc; $('sCodec').value = settings.codec; $('sLocal').checked = !!settings.localOnly; $('dlg').showModal();
 };
-$('sSave').onclick = () => { Object.assign(settings, { sig: $('sSig').value, ws: $('sWs').value.trim(), stun: $('sStun').value.trim(), turn: $('sTurn').value.trim(), tu: $('sTu').value, tc: $('sTc').value, codec: $('sCodec').value }); store.set('settings', settings); badge(); drawQr(); };
+$('sSave').onclick = () => { Object.assign(settings, { sig: $('sSig').value, ws: $('sWs').value.trim(), stun: $('sStun').value.trim(), turn: $('sTurn').value.trim(), tu: $('sTu').value, tc: $('sTc').value, codec: $('sCodec').value, localOnly: $('sLocal').checked }); if (!LOCAL_MODE) store.set('settings', settings); badge(); drawQr(); };
 function initRelease() {
   const v = $('ver'); if (v) v.textContent = 'v' + APP_VERSION;
   document.querySelectorAll('[data-apk]').forEach(a => { a.href = APK_URL; a.rel = 'noopener'; });
 }
 initRelease();
-function badge() { $('sigBadge').textContent = settings.sig === 'own' ? 'Signaling: own server' : 'Signaling: public relay (ntfy)'; }
+function badge() { $('sigBadge').textContent = LOCAL_MODE ? 'Local mode: signaling via this phone, no internet needed' : settings.sig === 'own' ? 'Signaling: own server' : 'Signaling: public relay (ntfy)'; }
 badge(); drawQr(); renderDevices();
 // codecs info for debugging
-if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect };
+if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect, get layout() { return layout; }, maps, lookMove, releaseAll, setRootCaps, onPhoneMsg, hasRoot, rootSet, useProfile, PRESETS, connType };
 const pc = params.get('code');
 if (/^\d{6}$/.test(pc || '')) { boxes.forEach((b, i) => b.value = pc[i]); setTimeout(() => go(pc), 300); try { history.replaceState(null, '', location.pathname); } catch {} }
 </script>

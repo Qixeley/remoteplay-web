@@ -103,3 +103,29 @@ dialog .row{margin-top:18px;justify-content:flex-end}
 .media-btns button+button{border-left:1px solid var(--line)}
 .audio-note{font-size:11px;color:#ffb067;max-width:240px;line-height:1.3;padding:0 4px}
 #bAudio.warn{box-shadow:inset 0 0 0 1px #ffb067}
+
+/* 1.2.0 key mapper */
+.vlayer .lookarea{position:absolute;border:1.5px dashed #ffffff40;border-radius:12px;background:#ffffff08;pointer-events:none}
+.vlayer .lookarea small{position:absolute;left:8px;top:6px;font-size:11px;color:#fff9}
+.vlayer .lookarea u{position:absolute;right:8px;bottom:6px;width:0;height:0}
+.vlayer .joy small{position:absolute;left:50%;bottom:-16px;transform:translateX(-50%);font-size:10px;color:#fffa;white-space:nowrap}
+.vlayer .gb.mc{border-style:dashed}
+.vlayer .gb.p{background:var(--ac)}
+.vlayer.quiet>*{opacity:0}
+.vlayer.quiet:not(.edit) .lookarea{display:none}
+.vlayer.edit .lookarea{pointer-events:auto;cursor:move;outline:2px dashed var(--ac)}
+.vlayer .sel{outline:2px solid #ffd54a!important;z-index:2}
+.vlayer .rh{display:none}
+.vlayer.edit .rh{display:block;position:absolute;right:-7px;bottom:-7px;width:14px;height:14px;border-radius:50%;background:#ffd54a;cursor:nwse-resize}
+.vlayer.edit .gb .rh,.vlayer.edit .joy .rh{right:0;bottom:0}
+.vlayer:not(.edit) .lookarea{pointer-events:none}
+.mapper{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:8;background:#14181fee;border:1px solid #fff3;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;max-width:min(94%,640px);font-size:13px;color:#fff}
+.mapper[hidden]{display:none}
+.mapper .mp-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.mapper .mp-insp{display:flex;flex-direction:column;gap:6px;min-height:20px}
+.mapper button,.mapper select,.mapper input:not([type=checkbox]):not([type=range]){font-size:12px;padding:4px 8px}
+.mapper .chk,.chk{display:flex;gap:6px;align-items:center}
+.mapper.rootp{bottom:auto;top:56px;left:auto;right:12px;transform:none;min-width:220px}
+.net-badge{font-size:11px;padding:3px 8px;border-radius:99px;background:#ffffff1c;white-space:nowrap}
+.net-badge[data-t=lan]{background:#1f7a3a}.net-badge[data-t=direct]{background:#1d5fa8}.net-badge[data-t=relay]{background:#a8641d}
+.usbhelp{margin-top:12px;padding:10px 14px}.usbhelp summary{cursor:pointer}
