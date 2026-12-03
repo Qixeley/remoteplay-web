@@ -41,6 +41,8 @@ function serve() {
     document.getElementById('connecting').classList.add('hide');
     window.__log = [];
     const mk = n => ({ readyState: 'open', send: m => window.__log.push({ ch: n, ...JSON.parse(m) }) });
+    try { localStorage.removeItem('rp.fit'); } catch {}
+    S.fitPref = null;
     S.mode = 'rtc'; S.dc = mk('input'); S.fast = mk('fast'); S.vw = 1920; S.vh = 1080;
     S.phone = S.phone || {}; S.rot = 0; S.blackout = false; S.audioOn = true; S.edit = false;
     S.profile = 'desktop';
@@ -84,12 +86,24 @@ function serve() {
   let s = await snap(page);
   ok(!s.hidden, 'caps.desktop: Desktop button shown');
   ok(!s.desktop, 'caps.desktop: starts in phone mode');
+  ok(await page.evaluate(() => window.__rp.effectiveFit()) === 'fit', 'phone mode default fit is Fit');
+
+  const sizes = await page.evaluate(() => {
+    const d = window.__rp.desktopSize;
+    return { a: d(1366, 768, 1), b: d(1920, 1080, 1), c: d(2256, 1504, 1.5) };
+  });
+  ok(sizes.a.w === 1366 && sizes.a.h === 768 && sizes.a.w % 2 === 0 && sizes.a.h % 2 === 0,
+    'desktopSize(1366x768 @1) = 1366x768: ' + JSON.stringify(sizes.a));
+  ok(sizes.b.w === 1920 && sizes.b.h === 1080, 'desktopSize(1920x1080 @1) = 1920x1080: ' + JSON.stringify(sizes.b));
+  ok(sizes.c.w === 1920 && sizes.c.h === 1280, 'desktopSize(2256x1504 @1.5) caps long side at 1920 and keeps 3:2: ' + JSON.stringify(sizes.c));
+  ok(Math.abs(sizes.c.w / sizes.c.h - 2256 / 1504) < 1e-6, '2256x1504 @1.5 keeps exact aspect');
 
   await page.evaluate(() => { window.__log.splice(0); window.__rp.toggleDesktop(); });
   s = await snap(page);
+  const wantSz = await page.evaluate(() => window.__rp.desktopSize(screen.width, screen.height, devicePixelRatio));
   const disp = s.log.filter(m => m.t === 'display');
-  ok(disp.length === 1 && disp[0].mode === 'desktop' && disp[0].w === 1920 && disp[0].h === 1080 && disp[0].ch === 'input',
-    'toggle sends {t:display, mode:desktop, w:1920, h:1080} on input: ' + JSON.stringify(disp));
+  ok(disp.length === 1 && disp[0].mode === 'desktop' && disp[0].w === wantSz.w && disp[0].h === wantSz.h && disp[0].ch === 'input',
+    'toggle sends screen-aspect display size ' + JSON.stringify(wantSz) + ' (got ' + JSON.stringify(disp) + ')');
   ok(!s.desktop, 'mode not applied until the phone replies ok');
   ok(s.on, 'toggle looks on while waiting for a reply');
 
@@ -211,6 +225,80 @@ function serve() {
   ok(s.rot === (rot0 + 90) % 360, 'Desktop mode: Ctrl+Alt+R rotates (rot ' + rot0 + ' → ' + s.rot + ')');
   ok(!s.log.some(m => m.t === 'key' && m.code === 'KeyR'),
     'Desktop mode: Ctrl+Alt+R is not also sent as KeyR: ' + JSON.stringify(s.log.filter(m => m.t === 'key')));
+
+  ok(await page.evaluate(() => window.__rp.effectiveFit()) === 'fill', 'desktop mode default fit is Fill');
+
+  // Resize re-send (debounced ~800ms) when aspect changes
+  await page.evaluate(() => { window.__log.splice(0); });
+  const prevReq = await page.evaluate(() => window.__rp.S.deskReq || { w: window.__rp.S.vw, h: window.__rp.S.vh });
+  const nextSz = (prevReq.w / prevReq.h > 1.3) ? { w: 1280, h: 1280 } : { w: 1920, h: 1080 };
+  await page.evaluate(sz => window.__rp.maybeResendDesktop(false, sz), nextSz);
+  await new Promise(r => setTimeout(r, 400));
+  s = await snap(page);
+  ok(!s.log.some(m => m.t === 'display'), 'debounce: no display re-send at 400ms');
+  await new Promise(r => setTimeout(r, 550));
+  s = await snap(page);
+  ok(s.log.some(m => m.t === 'display' && m.mode === 'desktop' && m.w === nextSz.w && m.h === nextSz.h),
+    'after ~800ms re-sends display at the new size: ' + JSON.stringify(s.log.filter(m => m.t === 'display')));
+  await page.evaluate(sz => window.__rp.onPhoneMsg({ t: 'display', mode: 'desktop', ok: true, w: sz.w, h: sz.h }), nextSz);
+
+  // Coordinate mapping: 1920x1080 picture in an 800x800 stage, rot 0
+  const map = await page.evaluate(() => {
+    const rp = window.__rp;
+    const stage = document.getElementById('stage'), bar = document.getElementById('bar');
+    bar.style.display = 'none';
+    stage.classList.add('fs');
+    stage.style.cssText = 'position:fixed;inset:auto;top:0;left:0;width:800px;height:800px;display:grid;grid-template-rows:1fr;overflow:hidden;background:#000';
+    const view = document.getElementById('view');
+    view.style.cssText = 'position:relative;min-height:0;display:grid;place-items:center;overflow:hidden;width:800px;height:800px';
+    rp.S.rot = 0; rp.S.orient = 'landscape'; rp.S.vw = 1920; rp.S.vh = 1080;
+    const hit = (mode, nx, ny) => {
+      rp.setFit(mode, true); rp.applyRotation();
+      const viewR = document.getElementById('view').getBoundingClientRect();
+      const p = rp.norm({ clientX: viewR.left + viewR.width * nx, clientY: viewR.top + viewR.height * ny });
+      const r = rp.pictureRect();
+      return { p, r: { x: r.left, y: r.top, w: r.width, h: r.height }, view: { w: viewR.width, h: viewR.height } };
+    };
+    return {
+      fit: rp.effectiveFit() === 'fill' ? null : null,
+      fit00: hit('fit', 0.5, 0.5), // will overwrite after set
+      data: {
+        fitC: hit('fit', 0.5, 0.5),
+        fitTop: hit('fit', 0.5, 175 / 800), // top of contained 16:9 picture (175px letterbox)
+        fillL: hit('fill', 0, 0.5),
+        fillC: hit('fill', 0.5, 0.5),
+        fillR: hit('fill', 1, 0.5),
+        st00: hit('stretch', 0, 0),
+        stC: hit('stretch', 0.5, 0.5),
+        st11: hit('stretch', 1, 1),
+      }
+    };
+  });
+  const d = map.data;
+  ok(near(d.fitC.p.x, 0.5) && near(d.fitC.p.y, 0.5), 'Fit center → (0.5,0.5): ' + JSON.stringify(d.fitC.p));
+  ok(near(d.fitTop.p.x, 0.5) && near(d.fitTop.p.y, 0), 'Fit top of picture → y=0: ' + JSON.stringify(d.fitTop.p));
+  ok(near(d.fitC.r.w, 800, 2) && near(d.fitC.r.h, 450, 2), 'Fit surf is contained 800x450: ' + JSON.stringify(d.fitC.r));
+  ok(near(d.fillC.p.x, 0.5) && near(d.fillC.p.y, 0.5), 'Fill center → (0.5,0.5): ' + JSON.stringify(d.fillC.p));
+  // cover 16:9 in 800x800: scale=800/1080, surf≈1422x800, crop x starts at (1422-800)/2/1422 ≈ 0.2188
+  const crop = (1422.222 - 800) / 2 / 1422.222;
+  ok(near(d.fillL.p.x, crop, 0.03) && near(d.fillL.p.y, 0.5), 'Fill left view edge is cropped x≈' + crop.toFixed(3) + ': ' + JSON.stringify(d.fillL.p));
+  ok(near(d.fillR.p.x, 1 - crop, 0.03) && near(d.fillR.p.y, 0.5), 'Fill right view edge is cropped: ' + JSON.stringify(d.fillR.p));
+  ok(near(d.st00.p.x, 0) && near(d.st00.p.y, 0), 'Stretch top-left → (0,0): ' + JSON.stringify(d.st00.p));
+  ok(near(d.stC.p.x, 0.5) && near(d.stC.p.y, 0.5), 'Stretch center → (0.5,0.5)');
+  ok(near(d.st11.p.x, 1) && near(d.st11.p.y, 1), 'Stretch bottom-right → (1,1): ' + JSON.stringify(d.st11.p));
+  ok(near(d.stC.r.w, 800, 2) && near(d.stC.r.h, 800, 2), 'Stretch surf fills 800x800: ' + JSON.stringify(d.stC.r));
+
+  // restore layout so later checks still work
+  await page.evaluate(() => {
+    const stage = document.getElementById('stage'), bar = document.getElementById('bar');
+    bar.style.display = '';
+    stage.style.cssText = '';
+    document.getElementById('view').style.cssText = '';
+    window.__rp.S.fitPref = null; try { localStorage.removeItem('rp.fit'); } catch {}
+    window.__rp.setFit && (window.__rp.S.fitPref = null);
+    window.__rp.syncFitUI && null;
+    const rp = window.__rp; rp.S.fitPref = null; rp.applyRotation();
+  });
 
   // leave desktop: send mode phone, ok
   await page.evaluate(() => { window.__log.splice(0); window.__rp.toggleDesktop(); });

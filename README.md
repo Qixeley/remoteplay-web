@@ -47,6 +47,9 @@ Pairing + QR, fullscreen mirror, mouse→touch (drag = touch, right-click = Back
 ## Limitations
 Latency figures are estimates. Real media/data-channel connectivity needs a real phone; the ntfy signaling path is covered by `server/ntfy-fallback-e2e.js` (WebSocket blocked → HTTP poll fallback).
 
+## 1.3.2 notes
+Desktop mode requests a virtual display that matches the browser screen aspect (`screen × devicePixelRatio`, long side capped at 1920, even numbers) and goes fullscreen on the same click. A Fit / Fill / Stretch picker works in phone and desktop mode (default Fill in desktop, Fit on the phone). Tests: `server/desktop-e2e.js`. This release does not add reconnect support.
+
 ## 1.3.1 notes
 Download link points at [APK 1.4.0](https://gofile.io/d/OvmY7NU0). A late `{t:'display', mode:'phone', ok:false}` (DeX setup failed after the immediate ok) now returns the site to the phone screen. This release does not add reconnect support.
 
