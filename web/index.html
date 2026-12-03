@@ -43,9 +43,11 @@
 
 <main id="session" class="screen">
   <div id="stage" class="stage">
-    <video id="video" autoplay playsinline muted></video>
-    <canvas id="dcanvas" hidden></canvas>
-    <div id="vlayer" class="vlayer" hidden></div>
+    <div id="surf">
+      <video id="video" autoplay playsinline muted></video>
+      <canvas id="dcanvas" hidden></canvas>
+      <div id="vlayer" class="vlayer" hidden></div>
+    </div>
     <div id="connecting" class="connecting"><div class="spinner"></div><div id="connText">Waiting for phone…</div></div>
     
     <div id="vpad" class="vpad" hidden>
@@ -73,6 +75,8 @@
         <button id="bFile" title="Send file">📎</button>
         <button id="bEdit" title="Edit gaming layout">✏️</button>
         <button id="bLock" title="Pointer-lock camera (` key)">🖱</button>
+        <button id="bRot" title="Rotate view (R)">↻ 0°</button>
+        <button id="bBlack" title="Blackout phone screen (B)">⬛</button>
         <button id="bFull" title="Fullscreen">⛶</button>
         <button id="bEnd" class="danger" title="Disconnect">Disconnect</button>
       </div>

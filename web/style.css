@@ -31,7 +31,9 @@ h3{margin:0 0 6px;font-size:16px}.muted{color:var(--mut)}.foot{text-align:center
 .dev b{display:block}.dev span{color:var(--mut);font-size:12px}.dev .b{display:flex;gap:6px}
 .pill{font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:3px 10px}
 .stage{position:fixed;inset:0;background:#000;display:grid;place-items:center;overflow:hidden}
-#video{max-width:100%;max-height:100%;background:#000;cursor:crosshair;touch-action:none;box-shadow:0 0 80px #5e6ad222;border-radius:4px}
+#surf{position:relative;transform-origin:center center;overflow:hidden;background:#000;cursor:crosshair}
+#surf #video,#surf #dcanvas{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;background:#000;cursor:crosshair;touch-action:none}
+#surf #vlayer{position:absolute;inset:0;width:auto;height:auto;left:0;top:0}
 .connecting{position:absolute;inset:0;display:flex;flex-direction:column;gap:16px;align-items:center;justify-content:center;background:#0b0c10ee;transition:opacity .4s}.connecting.hide{opacity:0;pointer-events:none}
 .spinner{width:38px;height:38px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--ac);animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
 .bar{position:absolute;top:0;left:0;right:0;display:flex;justify-content:center;padding:10px;transform:translateY(-70%);opacity:.0;transition:.25s;pointer-events:auto}
@@ -57,7 +59,6 @@ dialog .row{margin-top:18px;justify-content:flex-end}
 
 .lan{margin-top:18px}.lanrow{gap:8px}.lanrow input{flex:1}.portin{max-width:90px;flex:none!important}.fp{width:100%;margin-top:8px}
 .lan input{background:var(--panel2);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px}.lan .row{margin-top:8px}.lan .secondary,.lan .primary{width:auto;flex:1}code{background:var(--panel2);padding:1px 5px;border-radius:5px}
-#video,#dcanvas{width:100%;height:100%;object-fit:contain;max-width:none;max-height:none;border-radius:0;box-shadow:none;background:#000}#dcanvas{position:absolute;inset:0;cursor:crosshair;touch-action:none}
 .vlayer{position:absolute;pointer-events:none}.vlayer>*{pointer-events:auto;user-select:none;touch-action:none}
 .vlayer .joy{position:absolute;border-radius:50%;background:#ffffff14;border:1.5px solid #fff4;transform:translate(-50%,-50%)}
 .vlayer .joy i{position:absolute;left:50%;top:50%;width:46%;height:46%;border-radius:50%;background:#ffffff66;transform:translate(-50%,-50%)}
