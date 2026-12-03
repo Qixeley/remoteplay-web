@@ -10,7 +10,7 @@ const near = (a, b, eps = 0.03) => Math.abs(a - b) <= eps;
   const page = await br.newPage();
   const errs = []; page.on('pageerror', e => errs.push(String(e)));
   await page.setViewport({ width: 1280, height: 720 });
-  await page.goto('http://localhost:8788/', { waitUntil: 'networkidle2' });
+  await page.goto('http://localhost:8788/?debug', { waitUntil: 'networkidle2' });
   await page.evaluate(async () => {
     const { S } = __rp;
     document.getElementById('home').classList.remove('active');

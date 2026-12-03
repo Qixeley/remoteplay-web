@@ -47,6 +47,9 @@ Pairing + QR, fullscreen mirror, mouse→touch (drag = touch, right-click = Back
 ## Limitations
 Latency figures are estimates. Real media/data-channel connectivity needs a real phone; the ntfy signaling path is covered by `server/ntfy-fallback-e2e.js` (WebSocket blocked → HTTP poll fallback).
 
+## 1.3.0 notes
+Desktop mode for a Samsung DeX / Android desktop virtual display (APK 1.4.0+ advertises `caps.desktop`). The site sends `{t:'display'}` and, while desktop is on, `{t:'mouse'}` (hover/move on `input-fast`, buttons and wheel on `input`, relative moves when pointer-locked). Site shortcuts become Ctrl+Alt+key. Test: `server/desktop-e2e.js`. See `PROTOCOL.md` §7.
+
 ## 1.2.2 notes
 Plain keys go to the phone (or the key mapper) while connected. Site shortcuts are Alt+R (rotate), Alt+P (PiP), Alt+M (sound), Alt+B (blackout), Alt+` (mouse look). Test: `server/hotkeys-e2e.js`.
 
