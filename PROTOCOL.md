@@ -41,7 +41,7 @@ Tried `wss://0.peerjs.com/peerjs?key=peerjs`; both ids registered (`OPEN`) but O
 `stun:stun.l.google.com:19302`. The web app accepts a TURN url/username/credential in Settings (the phone needs the same TURN in its config for internet play). WebRTC DTLS-SRTP encrypts media and the data channel end-to-end.
 
 ## 3. Media
-Phone sends one video track (H.264 default; the web app calls `setCodecPreferences` putting H.264 first, or AV1/H.265 first when "Best available" is selected and `RTCRtpReceiver.getCapabilities` lists them) and optionally an audio track (Opus).
+Phone sends one video track (H.264 default; the web app calls `setCodecPreferences` putting H.264 first, or AV1/H.265 first when "Best available" is selected and `RTCRtpReceiver.getCapabilities` lists them) and **optionally an Opus audio track** (internal / `AudioPlaybackCapture` audio of what's playing on the phone). Offers with no audio track are still accepted (video-only). The web app plays remote audio on the `<video>` element (kept in Document PiP; in canvas/video-PiP fallback the audio tracks are copied onto the PiP stream so sound continues). Speaker mute/unmute (toolbar / shortcut M, except in Gaming mode) and a volume slider are remembered in localStorage. If `play()` with sound is blocked by the autoplay policy, the site stays on the muted video and shows "Click to enable sound". Audio (and video, in the Gaming / low-delay profile) receivers set `jitterBufferTarget` / `playoutDelayHint` to 0 when the browser supports it.
 
 ## 4. Data channels (JSON text frames)
 The phone creates **two** channels: `input` (reliable, ordered; everything) and `input-fast` (unordered, `maxRetransmits:0`). The web app sends `touch` with `a:'move'` and `pad` messages over `input-fast` when it is open (falling back to `input`); all other messages use `input`. The phone must accept the same JSON on both channels and may send its messages on `input`.
@@ -58,6 +58,7 @@ Web → phone:
 * `{t:'pad', buttons:[...], axes:[...]}` — W3C "standard" Gamepad layout (17 buttons 0..1, 4 axes −1..1), sent on change.
 * `{t:'quality', preset:'quality'|'balanced'|'performance'|'gaming', fps, bitrate, width}` — bitrate in bit/s, `width` = target **short edge** in pixels (720/1080/1440). Sent on connect and whenever the user changes it.
 * `{t:'blackout', on:true|false}` — dim the phone screen to minimum brightness while streaming continues (session toggle / shortcut B). Canonical key is `t`. The phone may echo state as `{t:'blackout', on}` or `{type:'blackout', on}`; the web app accepts both and syncs the toggle. Do not confuse with the informational `rot` on `hello`/`stats`.
+* `{t:'audio', on:true|false}` — sent on the `input` channel when the user mutes or unmutes phone sound in the browser (including turning volume up from 0). The phone may pause or resume `AudioPlaybackCapture` to save battery; older apps that ignore this message are fine. This is independent of LAN `toggle_audio`.
 * `{t:'clip', text}` — clipboard text from the web → phone.
 * File transfer (optional, either direction): `{t:'file', id, name, size, mime}`, then `{t:'filechunk', id, i, data:<base64, ≤12000 raw bytes>}`…, then `{t:'fileend', id}`.
 

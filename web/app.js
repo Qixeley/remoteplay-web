@@ -1,7 +1,7 @@
 'use strict';
 /* RemotePlay web client. See ../PROTOCOL.md for the wire contract. */
 /* ---- Release constants (edit here) ---- */
-const APP_VERSION = '1.1.1';
+const APP_VERSION = '1.1.2';
 const APK_URL = 'https://gofile.io/d/xUFFYPwC'; // <- put the final APK download link here
 const WAIT_PHONE_MS = 60000, WAIT_APPROVE_MS = 35000, WAIT_MEDIA_MS = 25000;
 const $ = id => document.getElementById(id);
@@ -78,7 +78,7 @@ const S = {
   mode: null,        // 'rtc' | 'lan'
   profile: 'desktop', pc: null, dc: null, sig: null, stream: null, code: null,
   recorder: null, chunks: [], lock: false, edit: false, pressed: new Set(),
-  lastBytes: 0, lastTs: 0, phone: {}, lan: null, audioOn: false,
+  lastBytes: 0, lastTs: 0, phone: {}, lan: null, audioOn: !!store.get('audioOn', true), vol: Math.min(1, Math.max(0, +store.get('vol', 1) || 0)),
   rot: 0, vw: 0, vh: 0, phoneRot: null, blackout: false,
   orient: ['auto', 'portrait', 'landscape'].includes(store.get('orient', 'auto')) ? store.get('orient', 'auto') : 'auto',
   pipWin: null, pipFallback: null,
@@ -437,10 +437,10 @@ function startRtc(code) {
   pc.ontrack = e => {
     const st = e.streams[0] || (S.stream || (S.stream = new MediaStream()));
     if (!e.streams[0]) st.addTrack(e.track);
-    S.stream = st; video.srcObject = st; video.play().catch(() => {});
-    if (e.track.kind === 'video') {
-      try { if (PROFILES[S.profile].lowDelay) { e.receiver.jitterBufferTarget = 0; e.receiver.playoutDelayHint = 0; } } catch {}
-    }
+    S.stream = st; video.srcObject = st;
+    try { e.receiver.jitterBufferTarget = 0; e.receiver.playoutDelayHint = 0; } catch {}
+    applyAudio();
+    tryPlay();
   };
   pc.ondatachannel = e => { if (e.channel.label === 'input') bindChannel(e.channel); else if (e.channel.label === 'input-fast') { S.fast = e.channel; e.channel.onclose = () => { if (S.fast === e.channel) S.fast = null; }; e.channel.onmessage = ev => { try { onPhoneMsg(JSON.parse(ev.data)); } catch {} }; } };
   pc.onicecandidate = e => e.candidate && S.sig.send({ type: 'ice', candidate: e.candidate.toJSON() });
@@ -493,7 +493,7 @@ function startRtc(code) {
 function bindChannel(dc) {
   S.dc = dc;
   dc.onopen = () => {
-    clearTimeout(S.waitT); clearTimeout(S.mediaT); clearTimeout(S.discT); $('connecting').classList.add('hide'); toast('Connected');
+    clearTimeout(S.waitT); clearTimeout(S.mediaT); clearTimeout(S.discT); $('connecting').classList.add('hide'); applyAudio(); tryPlay(); toast('Connected');
     applyProfile(S.profile, true); startLoops();
     S.sig && setTimeout(() => S.sig && S.sig.close(), 1000);
   };
@@ -644,7 +644,7 @@ function teardown(keepUi) {
   S.sig && S.sig.close(); S.sig = null; S.dc && S.dc.close(); S.dc = null; S.fast && S.fast.close(); S.fast = null; S.pc && S.pc.close(); S.pc = null;
   S.lan && S.lan.close(); S.lan = null; video.srcObject = null; S.stream = null; S.lastTs = 0;
   video.hidden = false; dcanvas.hidden = true; $('bPreset').disabled = $('bFps').disabled = $('bRes').disabled = false;
-  S.mode = null; S.audioOn = false; $('bAudio').textContent = '🔇'; video.muted = true; onPhoneMsg.warned = false;
+  S.mode = null; onPhoneMsg.warned = false; hideSoundPrompt(); video.muted = true;
   $('vlayer').hidden = true; S.edit = false; S.rot = 0; S.vw = 0; S.vh = 0; S.phoneRot = null; S.blackout = false; closePip(true); applyRotation(); setBlackout(false, { fromPhone: true });
 }
 function endSession() { teardown(); show('home'); renderDevices(); }
@@ -656,7 +656,7 @@ function applyProfile(p, silent) {
   S.profile = p; const c = PROFILES[p]; $('bProfile').value = p;
   $('bPreset').value = c.preset; $('bFps').value = c.fps; $('bRes').value = c.res; $('overlay').hidden = !c.overlay; $('bOverlay').classList.toggle('on', c.overlay);
   renderLayout(); sendQuality();
-  if (S.pc) S.pc.getReceivers().forEach(r => { if (r.track.kind === 'video') try { r.jitterBufferTarget = c.lowDelay ? 0 : null; } catch {} });
+  if (S.pc) S.pc.getReceivers().forEach(r => { try { r.jitterBufferTarget = (r.track.kind === 'audio' || c.lowDelay) ? 0 : null; if (r.track.kind === 'audio' || c.lowDelay) r.playoutDelayHint = 0; } catch {} });
   if (!silent) toast(p[0].toUpperCase() + p.slice(1) + ' profile');
 }
 function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
@@ -690,10 +690,55 @@ async function sendFile(f) {
   }
   S.dc.send(JSON.stringify({ t: 'fileend', id })); toast('Sent ' + f.name);
 }
-function toggleAudio() {
-  S.audioOn = !S.audioOn; video.muted = !S.audioOn; $('bAudio').textContent = S.audioOn ? '🔊' : '🔇';
+function hasRemoteAudio() {
+  const s = S.stream || video.srcObject;
+  return !!(s && s.getAudioTracks && s.getAudioTracks().some(tr => tr.readyState !== 'ended'));
+}
+function hideSoundPrompt() { const el = $('soundPrompt'); if (el) el.hidden = true; S.audioBlocked = false; }
+function showSoundPrompt() { const el = $('soundPrompt'); if (el) el.hidden = false; S.audioBlocked = true; }
+function applyAudio() {
+  const on = !!S.audioOn;
+  const vol = Math.min(1, Math.max(0, +S.vol || 0));
+  S.vol = vol;
+  video.volume = vol;
+  video.muted = !on;
+  if (S.pipFallback) { S.pipFallback.volume = vol; S.pipFallback.muted = !on; }
+  const btn = $('bAudio');
+  if (btn) {
+    btn.textContent = on ? '🔊' : '🔇';
+    btn.classList.toggle('on', on);
+    btn.title = on ? 'Mute phone sound (M)' : 'Unmute phone sound (M)';
+  }
+  const sl = $('bVol');
+  if (sl && document.activeElement !== sl) sl.value = String(Math.round(vol * 100));
+  store.set('audioOn', on);
+  store.set('vol', vol);
+}
+function tryPlay() {
+  applyAudio();
+  const start = video.play();
+  if (start && start.then) start.then(() => { if (S.audioOn) hideSoundPrompt(); }).catch(() => {
+    if (!S.audioOn) return;
+    video.muted = true;
+    video.play().catch(() => {});
+    showSoundPrompt();
+  });
+}
+function setAudio(on) {
+  S.audioOn = !!on;
+  applyAudio();
   if (S.mode === 'lan') { S.lan.cmd({ type: 'toggle_audio', enabled: S.audioOn }); if (S.audioOn && S.lan.ac) S.lan.ac.resume(); }
-  if (S.audioOn) video.play().catch(() => {});
+  if (S.mode === 'rtc') sendInput({ t: 'audio', on: S.audioOn });
+  if (S.audioOn) tryPlay();
+  else hideSoundPrompt();
+}
+function toggleAudio() { setAudio(!S.audioOn); }
+function setVolume(v) {
+  S.vol = Math.min(1, Math.max(0, +v));
+  if (S.vol > 0 && !S.audioOn) S.audioOn = true;
+  applyAudio();
+  if (S.mode === 'rtc') sendInput({ t: 'audio', on: S.audioOn });
+  if (S.audioOn) tryPlay();
 }
 
 /* ---------------- Mouse -> touch, wheel, right click ---------------- */
@@ -779,6 +824,9 @@ window.addEventListener('keydown', e => {
   }
   if ((e.code === 'KeyP' || e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey && !gaming()) {
     e.preventDefault(); return togglePip();
+  }
+  if ((e.code === 'KeyM' || e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey && !e.altKey && !gaming()) {
+    e.preventDefault(); return toggleAudio();
   }
   if (S.edit) return;
   e.preventDefault();
@@ -1032,7 +1080,7 @@ async function startVideoPip() {
   const el = surface();
   const rot = effectiveRot();
   if (rot === 0) {
-    el.autoplay = true; el.muted = !!video.muted;
+    el.autoplay = true; el.muted = !S.audioOn; el.volume = video.volume;
     await el.requestPictureInPicture();
   } else {
     const { vw, vh } = nativeSize();
@@ -1044,8 +1092,12 @@ async function startVideoPip() {
       g.save(); g.translate(visW / 2, visH / 2); g.rotate(rot * Math.PI / 180); g.drawImage(el, -vw / 2, -vh / 2, vw, vh); g.restore();
       S.pipRaf = requestAnimationFrame(tick);
     };
-    const v = document.createElement('video'); v.muted = true; v.autoplay = true; v.playsInline = true; v.srcObject = c.captureStream(30);
-    await v.play();
+    const v = document.createElement('video'); v.autoplay = true; v.playsInline = true;
+    const mix = new MediaStream(c.captureStream(30).getVideoTracks());
+    const src = S.stream || video.srcObject;
+    if (src && src.getAudioTracks) src.getAudioTracks().forEach(tr => mix.addTrack(tr));
+    v.srcObject = mix; v.muted = !S.audioOn; v.volume = video.volume;
+    await v.play().catch(() => { v.muted = true; return v.play().catch(() => {}); });
     S.pipFallback = v;
     tick();
     await v.requestPictureInPicture();
@@ -1073,6 +1125,9 @@ function closePip(quiet) {
 /* session bar */
 $('btnRetry').onclick = () => { const c = S.code; if (c) go(c); }; $('btnCancel').onclick = endSession;
 $('bEnd').onclick = endSession; $('bShot').onclick = screenshot; $('bRec').onclick = toggleRec; $('bClip').onclick = sendClip; $('bAudio').onclick = toggleAudio;
+if ($('bVol')) { $('bVol').value = String(Math.round((S.vol || 1) * 100)); $('bVol').addEventListener('input', e => setVolume((+e.target.value) / 100)); }
+if ($('soundPrompt')) $('soundPrompt').onclick = () => { setAudio(true); tryPlay(); };
+applyAudio();
 $('bFile').onclick = () => $('fileIn').click(); $('fileIn').onchange = e => e.target.files[0] && sendFile(e.target.files[0]);
 $('bFull').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('stage').requestFullscreen?.();
 $('bLock').onclick = toggleLock; $('bEdit').onclick = toggleEdit; $('bRot').onclick = cycleRot; $('bBlack').onclick = toggleBlackout; $('bPip').onclick = togglePip;

@@ -93,7 +93,8 @@
           <button type="button" data-orient="portrait">Portrait</button>
           <button type="button" data-orient="landscape">Landscape</button>
         </div>
-        <button id="bAudio" title="Audio">🔇</button>
+        <button id="bAudio" title="Phone sound (M)">🔇</button>
+        <input id="bVol" type="range" min="0" max="100" value="100" step="1" title="Volume" aria-label="Phone volume">
         <button id="bPad" title="Virtual gamepad">🎮</button>
         <button id="bOverlay" title="Performance overlay">📊</button>
         <select id="bProfile"><option value="desktop">Desktop</option><option value="gaming">Gaming</option><option value="productivity">Productivity</option></select>
@@ -116,6 +117,7 @@
         <button id="bEnd" class="danger" title="Disconnect">Disconnect</button>
       </div>
     </div>
+    <button type="button" id="soundPrompt" class="sound-prompt" hidden>Click to enable sound</button>
     <div id="pipPlaceholder" class="pip-ph" hidden>Playing in a pop-out window. Close it or press <b>Pop out</b> again to return.</div>
     <div id="drop" class="drop" hidden>Drop file to send to phone</div>
     <input type="file" id="fileIn" hidden>
