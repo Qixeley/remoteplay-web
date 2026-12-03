@@ -46,3 +46,6 @@ Pairing + QR, fullscreen mirror, mouse→touch (drag = touch, right-click = Back
 
 ## Limitations
 Latency figures are estimates. Real media/data-channel connectivity needs a real phone; the ntfy signaling path is covered by `server/ntfy-fallback-e2e.js` (WebSocket blocked → HTTP poll fallback).
+
+## 1.2.0 notes
+Key mapper (✏️ in the toolbar, Gaming profile), ICE-type badge, low-latency toggle (⚡), local/offline mode and Root panel — see `PROTOCOL.md` §6. Tests: `server/keymapper-e2e.js`, `server/ntfy-fallback-e2e.js`, `server/toolbar-hit-e2e.js`.

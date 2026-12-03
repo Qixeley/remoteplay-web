@@ -71,3 +71,30 @@ Implemented per https://github.com/dpk404/remote-phone PROTOCOL.md: binary frame
 ## Web client notes
 
 * **Picture-in-Picture:** the **Pop out** button (shortcut P, except in the Gaming profile) prefers Chrome/Edge **Document Picture-in-Picture**, which opens a window that keeps the stream, orientation, session controls, and touch/keyboard input. If that API is unavailable, it falls back to `HTMLVideoElement.requestPictureInPicture()` (view-only; the picture is drawn already rotated to match the chosen orientation). If neither is supported, the UI says so and nothing is opened.
+
+## 6. v1.2.0 additions
+
+### 6a. Key mapper → touch ids
+Gaming profile only. Controls come from named profiles stored in `localStorage` (`rp.maps`), exportable as JSON `{rpLayout:1, name, controls:[…]}`. Types (all coordinates normalized 0..1 of the streamed image):
+`tap {code,x,y,s}`, `joy {x,y,r,wasd,arrows,mag}`, `look {x0,y0,x1,y1,ax,ay,sens}`, `mouse {button:0|2,x,y,s}` (left/right click while pointer-locked → tap).
+Every control uses its own pointer id in `touch` messages: **joystick/tap `100+i`, camera `200+i`, mouse-click `300+i`** (`i` = index in the profile), plus `0` plain mouse drag and `50` wheel. Up to ~10 can be down at once (WASD joystick + jump + camera + more); the phone should support `GestureDescription.getMaxStrokeCount()` fingers and ignore extra `down`s.
+* Joystick: `down` at centre, `move` to centre + r·dir (smoothed, one `move` per animation frame, only when changed), `up` when all its keys are released.
+* Camera: `down` at the anchor, one coalesced `move` per frame, near the region edge `up`, then ≥30 ms later `down` again at the anchor **with the same id**. The phone must treat an `up` followed by a `down` on the same id as a new stroke (and ideally end any still-running stroke for an id that gets a second `down`).
+* `move` messages go on `input-fast`; `down`/`up` on `input`. Because `input-fast` is unordered, a late `move` for an id that already went `up` must be ignored.
+
+### 6b. Local/offline mode (page served by the phone) — contract for the APK
+The release page (`release/index.html`) is a single self-contained file with no network dependencies at load (no CDN fonts/scripts, relative paths only). Local mode is enabled when `?local=1` is in the URL, **or** the hostname is a private/loopback/link-local address, `localhost` or `*.local`. (`?local=0` forces it off. Hosted domains such as githack/github.io/Bunny are never private, and custom domains stay hosted unless `?local=1`.) In local mode:
+* signaling = own WebSocket server at **`wss://<location.host>/`** (`ws://` if the page is http; override with `?ws=`), path `/`, same origin as the page;
+* **no STUN** (empty `iceServers`; host candidates only), **no ntfy** requests;
+* on open the page sends `{type:'pair', code, role:'web', bid, ua}` (`code` = the 6-digit code the user typed, or `?code=`). Reply expected: `{type:'paired'}` (and `peer-joined` when the phone side is ready); the phone then creates the offer and relays `offer`/`answer`/`ice` exactly as in 1b. The phone's own `{type:'pending'|'denied'}` messages (Allow/Deny approval) are handled when sent over the same socket;
+* settings made in local mode are not persisted.
+Serve the page over HTTPS (self-signed OK once the user accepts it) so the WebSocket can be `wss://`.
+
+### 6c. Connection badge
+The page reads the selected ICE candidate pair via `getStats`: host+host → "Wired/LAN direct", srflx/prflx → "Direct", relay → "Relayed". Settings → "Local only ICE" drops the STUN server.
+
+### 6d. Root options
+Phone `hello` may include `caps:{root:true, rootOpts:[{id,label,on}]}`. The web app then shows a 🔓 toolbar button with one toggle per option. Expected ids: `screenoff` (turn the real panel off), `injectinput` (root input injection, lower latency), `uinputpad` (virtual gamepad), `perf` (performance governor / no thermal throttle), `nodoze` (keep awake), `stayon`.
+* web → phone (`input`): `{t:'root', id, on}`
+* phone → web: `{t:'root', id, on, ok, err?}` — the toggle stays disabled until this arrives; `ok:false` shows `err` and leaves the state off/unchanged.
+* Blackout: if `rootOpts` contains `screenoff`, the ⬛ button / B key sends `{t:'root', id:'screenoff', on}` instead of `{t:'blackout'}`. If no reply within 1.5 s, or `ok:false`, the web app falls back to `{t:'blackout', on}`. Phone-initiated `{t:'blackout', on}` still updates the button.
