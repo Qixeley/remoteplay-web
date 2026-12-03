@@ -83,19 +83,19 @@ const PRESETS = {
     { type: 'tap', label: 'Q', code: 'KeyQ', x: .78, y: .88, s: .05 },
     { type: 'look', label: 'Camera', x0: .52, y0: .08, x1: .98, y1: .92, ax: .75, ay: .35, sens: 1.4 },
   ] }),
-  'GTA 5': () => ({ controls: [
+  'GTA 5': () => ({ padToTouch: true, controls: [
     { type: 'joy', label: 'Move', x: .25, y: .72, r: .09, wasd: true, arrows: false, mag: 1, floating: true },
     { type: 'look', label: 'Camera', x0: .55, y0: .18, x1: .88, y1: .72, ax: .60, ay: .45, sens: 1.4 },
-    { type: 'mouse', label: 'Aim', button: 2, x: .172, y: .444, s: .07 },
-    { type: 'mouse', label: 'Attack', button: 0, x: .722, y: .867, s: .07 },
-    { type: 'tap', label: 'Reload', code: 'KeyR', x: .053, y: .296, s: .06 },
-    { type: 'tap', label: 'Weapons', code: 'KeyQ', x: .053, y: .448, s: .06 },
-    { type: 'tap', label: 'Crouch', code: 'KeyC', x: .053, y: .715, s: .06 },
-    { type: 'tap', label: 'View', code: 'KeyV', x: .442, y: .074, s: .05 },
-    { type: 'tap', label: 'Pause', code: 'KeyP', x: .5, y: .074, s: .05 },
-    { type: 'tap', label: 'Phone', code: 'ArrowUp', x: .938, y: .188, s: .06 },
-    { type: 'tap', label: 'Enter', code: 'KeyF', x: .930, y: .389, s: .06 },
-    { type: 'tap', label: 'Sprint', code: 'Space', codes: ['Space', 'ShiftLeft', 'ShiftRight'], x: .826, y: .863, s: .07 },
+    { type: 'mouse', label: 'Aim', button: 2, pad: 7, x: .172, y: .444, s: .07 },
+    { type: 'mouse', label: 'Attack', button: 0, pad: 2, x: .722, y: .867, s: .07 },
+    { type: 'tap', label: 'Reload', code: 'KeyR', pad: 5, x: .053, y: .296, s: .06 },
+    { type: 'tap', label: 'Weapons', code: 'KeyQ', pad: 4, x: .053, y: .448, s: .06 },
+    { type: 'tap', label: 'Crouch', code: 'KeyC', pad: 11, x: .053, y: .715, s: .06 },
+    { type: 'tap', label: 'View', code: 'KeyV', pad: 8, x: .442, y: .074, s: .05 },
+    { type: 'tap', label: 'Pause', code: 'KeyP', pad: 9, x: .5, y: .074, s: .05 },
+    { type: 'tap', label: 'Phone', code: 'ArrowUp', pad: 3, x: .938, y: .188, s: .06 },
+    { type: 'tap', label: 'Enter', code: 'KeyF', pad: 1, x: .930, y: .389, s: .06 },
+    { type: 'tap', label: 'Sprint', code: 'Space', codes: ['Space', 'ShiftLeft', 'ShiftRight'], pad: 0, x: .826, y: .863, s: .07 },
   ] }),
 };
 const MAX_CONTROLS = 30;
@@ -122,10 +122,14 @@ function sanitizeControl(c) {
       if (extra.length) o.codes = [o.code, ...extra].filter(Boolean).slice(0, 6);
     }
     if (c.type === 'mouse') o.button = c.button === 2 ? 2 : 0;
+    if ((c.type === 'tap' || c.type === 'mouse') && Number.isFinite(+c.pad) && +c.pad >= 0 && +c.pad <= 16) o.pad = +c.pad | 0;
   }
   return o;
 }
-const sanitizeProfile = p => ({ controls: (Array.isArray(p && p.controls) ? p.controls : []).slice(0, MAX_CONTROLS).map(sanitizeControl).filter(Boolean) });
+const sanitizeProfile = p => ({
+  padToTouch: !!(p && p.padToTouch),
+  controls: (Array.isArray(p && p.controls) ? p.controls : []).slice(0, MAX_CONTROLS).map(sanitizeControl).filter(Boolean),
+});
 function convertOldLayout(o) { // pre-1.2.0 {joy, btns, camera}
   try {
     const cs = [{ type: 'joy', label: 'Move', ...o.joy, wasd: true, mag: .6 }];
@@ -1351,6 +1355,11 @@ window.addEventListener('keydown', e => {
     if (e.code !== 'Escape') { if (!c.label || c.label === keyLabel(c.code)) c.label = keyLabel(e.code); c.code = e.code; saveMaps(); renderLayout(); }
     return inspect();
   }
+  if (S.assignPad) {
+    e.preventDefault();
+    if (e.code === 'Escape') { S.assignPad = null; S.assignPadIgnore = null; inspect(); }
+    return;
+  }
   if (S.edit && S.sel && (e.key === 'Delete' || e.key === 'Backspace') && !e.altKey) { e.preventDefault(); return delSel(); }
   if (['F5', 'F11', 'F12'].includes(e.key) || (e.ctrlKey && e.shiftKey && /^[IJC]$/i.test(e.key))) return;
   if (!S.mode) return;
@@ -1402,6 +1411,7 @@ function joyRadii(c, vw, vh) {
 }
 function joyVec(c) {
   const s = RS(c); if (s.mouse) return s.mouse;
+  if (s.pad && (s.pad.x || s.pad.y)) return s.pad;
   const w = c.wasd !== false, a = !!c.arrows, k = (k1, k2) => (w && heldKeys.has(k1)) || (a && heldKeys.has(k2));
   const x = (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0), y = (k('KeyS', 'ArrowDown') ? 1 : 0) - (k('KeyW', 'ArrowUp') ? 1 : 0);
   const m = Math.hypot(x, y); if (!m) return { x: 0, y: 0 };
@@ -1449,7 +1459,7 @@ function joyTick(c) {
 function joyStop(c) {
   const s = RS(c); if (s.active) { touch('up', s.cx, s.cy, pidOf(c)); s.active = false; }
   s.lx = s.ly = s.gx = s.gy = s.ox = s.oy = s.originX = s.originY = null;
-  s.ramp = 0; s.lastSend = 0; s.floatPtr = false; s.mouse = null;
+  s.ramp = 0; s.lastSend = 0; s.floatPtr = false; s.mouse = null; s.pad = null;
   const k = layer.querySelector(`[data-id="${c.id}"] i`); if (k) k.style.transform = 'translate(-50%,-50%)';
 }
 
@@ -1545,6 +1555,22 @@ function inspect() {
   row(title, lab, btn('🗑 Delete', delSel));
   const chk = (t, v, f) => { const l = document.createElement('label'); const i = document.createElement('input'); i.type = 'checkbox'; i.checked = v; i.onchange = () => { f(i.checked); saveMaps(); renderLayout(); }; l.append(i, ' ' + t); return l; };
   if (c.type === 'tap') row(btn(S.assign === c ? 'Press a key… (Esc cancels)' : 'Key: ' + keyLabel(c.code) + ' — change', () => { S.assign = c; inspect(); }));
+
+  const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L3', 'R3', '↑', '↓', '←', '→', 'Guide'];
+  const padLabel = i => Number.isFinite(+i) && +i >= 0 ? (PAD_NAMES[+i] || ('Button ' + (+i | 0))) : 'not bound';
+  if (c.type === 'tap' || c.type === 'mouse') {
+    const bound = c.pad != null ? padLabel(c.pad) : 'not bound';
+    row(
+      btn(S.assignPad === c ? 'Press a gamepad button… (Esc cancels)' : 'Gamepad: ' + bound + ' — bind', () => {
+        const down = new Set();
+        const gp = [...(navigator.getGamepads?.() || [])].find(g => g && g.connected);
+        if (gp) gp.buttons.forEach((x, i) => { if (x && (x.pressed || x.value >= 0.5)) down.add(i); });
+        pad.vb.forEach(i => down.add(i));
+        S.assignPad = c; S.assignPadIgnore = down; inspect();
+      }),
+      btn('Clear', () => { delete c.pad; S.assignPad = null; saveMaps(); inspect(); })
+    );
+  }
   if (c.type === 'joy') {
     row(chk('WASD', c.wasd !== false, v => c.wasd = v), chk('Arrow keys', !!c.arrows, v => c.arrows = v), chk('Full speed', (c.mag || 1) >= 1, v => c.mag = v ? 1 : .6), chk('Floating', !!c.floating, v => { c.floating = v; if (v && !(c.r > 0 && c.r <= .2)) c.r = .09; }));
     const rr = document.createElement('input'); rr.type = 'range'; rr.min = '0.03'; rr.max = '0.25'; rr.step = '0.01'; rr.value = c.r;
@@ -1567,14 +1593,15 @@ function refreshProfiles() {
   Object.keys(maps.list).forEach(n => { const o = document.createElement('option'); o.value = o.textContent = n; sel.appendChild(o); }); sel.value = maps.active;
   const ps = $('mpPreset'); ps.innerHTML = '<option value="">Add preset…</option>'; Object.keys(PRESETS).forEach(n => { const o = document.createElement('option'); o.value = o.textContent = n; ps.appendChild(o); });
 }
-function useProfile(name) { releaseAll(); maps.active = name; layout = maps.list[name]; saveMaps(); S.sel = null; S.assign = null; renderLayout(); refreshProfiles(); inspect(); }
+function useProfile(name) { releaseAll(); maps.active = name; layout = maps.list[name]; saveMaps(); S.sel = null; S.assign = null; S.assignPad = null; S.assignPadIgnore = null; renderLayout(); refreshProfiles(); inspect(); syncPadTouchUI(); }
+function syncPadTouchUI() { const el = $('mpPadTouch'); if (el) el.checked = !!(layout && layout.padToTouch); }
 function uniqueName(n) { n = (n || 'Profile').trim().slice(0, 30) || 'Profile'; let k = n, i = 2; while (maps.list[k]) k = n + ' ' + i++; return k; }
 $('mpProfile').onchange = e => useProfile(e.target.value);
 $('mpNew').onclick = () => { const n = prompt('Name for the new profile (e.g. the game):', 'My game'); if (!n) return; const k = uniqueName(n); maps.list[k] = { controls: [] }; useProfile(k); };
 $('mpRename').onclick = () => { const n = prompt('Rename profile:', maps.active); if (!n || n === maps.active) return; const k = uniqueName(n); maps.list[k] = layout; delete maps.list[maps.active]; maps.active = k; saveMaps(); refreshProfiles(); };
 $('mpDel').onclick = () => { if (Object.keys(maps.list).length < 2) return toast('Keep at least one profile'); if (!confirm('Delete profile "' + maps.active + '"?')) return; delete maps.list[maps.active]; useProfile(Object.keys(maps.list)[0]); };
 $('mpPreset').onchange = e => { const n = e.target.value; if (!n) return; const k = uniqueName(n); maps.list[k] = sanitizeProfile(PRESETS[n]()); useProfile(k); toast('Added "' + k + '"'); };
-$('mpExport').onclick = () => download(new Blob([JSON.stringify({ rpLayout: 1, name: maps.active, controls: layout.controls.map(({ id, ...r }) => r) }, null, 1)], { type: 'application/json' }), 'remoteplay-layout-' + maps.active.replace(/[^\w-]+/g, '_') + '.json');
+$('mpExport').onclick = () => download(new Blob([JSON.stringify({ rpLayout: 1, name: maps.active, padToTouch: !!layout.padToTouch, controls: layout.controls.map(({ id, ...r }) => r) }, null, 1)], { type: 'application/json' }), 'remoteplay-layout-' + maps.active.replace(/[^\w-]+/g, '_') + '.json');
 $('mpImport').onclick = () => $('mpFile').click();
 $('mpFile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -1585,6 +1612,10 @@ $('mpFile').onchange = async e => {
 };
 $('mpAddTap').onclick = () => addControl('tap'); $('mpAddJoy').onclick = () => addControl('joy'); $('mpAddLook').onclick = () => addControl('look'); $('mpAddClick').onclick = () => addControl('mouse');
 $('mpLabels').checked = S.showMap; $('mpLabels').onchange = e => { S.showMap = e.target.checked; store.set('showMap', S.showMap); renderLayout(); };
+if ($('mpPadTouch')) {
+  syncPadTouchUI();
+  $('mpPadTouch').onchange = e => { layout.padToTouch = !!e.target.checked; maps.list[maps.active] = layout; saveMaps(); };
+}
 $('mpDone').onclick = () => S.edit && toggleEdit();
 refreshProfiles();
 function toggleEdit() {
@@ -1598,13 +1629,84 @@ new ResizeObserver(() => applyRotation()).observe($('stage')); video.addEventLis
 
 /* ---------------- Gamepad (real + virtual) ---------------- */
 const pad = { buttons: new Array(17).fill(0), axes: [0, 0, 0, 0], last: '', vb: new Set(), vax: [0, 0, 0, 0], real: false };
-function pollPad() {
+const PAD_DEAD = 0.15;
+const padToTouchOn = () => !!(layout && layout.padToTouch);
+function deadStick(x, y, dead = PAD_DEAD) {
+  x = +x || 0; y = +y || 0;
+  const m = Math.hypot(x, y);
+  if (m < dead) return { x: 0, y: 0 };
+  const s = Math.min(1, (m - dead) / (1 - dead)) / (m || 1);
+  return { x: x * s, y: y * s };
+}
+function readPad() {
   const gp = [...(navigator.getGamepads?.() || [])].find(g => g && g.connected);
-  let b, a; pad.real = !!gp;
-  if (gp) { b = Array.from(gp.buttons, x => +(+x.value).toFixed(2)); a = Array.from(gp.axes, v => Math.abs(v) < .08 ? 0 : +v.toFixed(3)); }
-  else { b = new Array(17).fill(0); pad.vb.forEach(i => b[i] = 1); a = pad.vax.slice(); }
-  const k = JSON.stringify([b, a]);
-  if (k !== pad.last && (gp || !$('vpad').hidden || pad.last)) { pad.last = k; sendInput({ t: 'pad', buttons: b, axes: a }); }
+  pad.real = !!gp;
+  let b, a;
+  if (gp) {
+    b = Array.from({ length: 17 }, (_, i) => {
+      const x = gp.buttons[i];
+      if (!x) return 0;
+      const v = x.value != null ? +x.value : (x.pressed ? 1 : 0);
+      return Number.isFinite(v) ? +v.toFixed(2) : 0;
+    });
+    a = Array.from({ length: 4 }, (_, i) => {
+      const v = +(gp.axes && gp.axes[i]);
+      return Number.isFinite(v) ? +v.toFixed(3) : 0;
+    });
+  } else {
+    b = new Array(17).fill(0); pad.vb.forEach(i => { b[i] = 1; });
+    a = [0, 0, 0, 0]; pad.vax.forEach((v, i) => { a[i] = v; });
+  }
+  pad.buttons = b; pad.axes = a;
+  return { b, a, gp };
+}
+function applyPadToTouch(b, a) {
+  if (S.assignPad) {
+    const fresh = [];
+    b.forEach((v, i) => { if (v >= 0.5 && !(S.assignPadIgnore && S.assignPadIgnore.has(i))) fresh.push(i); });
+    if (fresh.length) {
+      S.assignPad.pad = fresh[0];
+      S.assignPad = null; S.assignPadIgnore = null;
+      saveMaps(); inspect();
+    }
+    return;
+  }
+  if (!gaming() || S.edit) return;
+  const joy = ctrlsOf('joy')[0];
+  if (joy) {
+    const v = deadStick(a[0], a[1]);
+    RS(joy).pad = (v.x || v.y) ? v : null;
+  }
+  const look = lookCtrl();
+  if (look) {
+    const v = deadStick(a[2], a[3]);
+    if (v.x || v.y) {
+      const r = contentRect();
+      const scale = (r.width || 800) * 0.012;
+      lookMove(v.x * scale, v.y * scale);
+    }
+  }
+  for (const c of layout.controls) {
+    if (c.pad == null || (c.type !== 'tap' && c.type !== 'mouse')) continue;
+    const on = (b[c.pad] || 0) >= 0.5;
+    const s = RS(c);
+    if (on) { s.padBtn = true; tapDown(c); }
+    else if (s.padBtn) {
+      s.padBtn = false;
+      if (c.type === 'tap' && tapCodes(c).some(k => heldKeys.has(k))) continue;
+      tapUp(c);
+    }
+  }
+}
+function pollPad() {
+  const { b, a, gp } = readPad();
+  if (S.assignPad) { applyPadToTouch(b, a); return; }
+  if (padToTouchOn()) { applyPadToTouch(b, a); return; }
+  ctrlsOf('joy').forEach(c => { const s = RS(c); if (s.pad) s.pad = null; });
+  // Snap tiny axis noise only on the raw-pad path (touch mapping uses a 0.15 deadzone instead).
+  const ar = a.map(v => Math.abs(v) < 0.08 ? 0 : v);
+  const k = JSON.stringify([b, ar]);
+  if (k !== pad.last && (gp || !$('vpad').hidden || pad.last)) { pad.last = k; sendInput({ t: 'pad', buttons: b, axes: ar }); }
 }
 $('vpad').querySelectorAll('[data-b]').forEach(el => {
   const i = +el.dataset.b; el.addEventListener('pointerdown', e => { e.preventDefault(); pad.vb.add(i); el.classList.add('p'); el.setPointerCapture(e.pointerId); });
@@ -1624,8 +1726,10 @@ function startLoops() {
   cancelAnimationFrame(S.raf);
   const loop = () => {
     if (!S.mode) return;
-    flushMove(); flushMouse(); lookFlush();
-    if (gaming() && !S.edit) ctrlsOf('joy').forEach(joyTick); pollPad();
+    flushMove(); flushMouse();
+    pollPad();
+    if (gaming() && !S.edit) ctrlsOf('joy').forEach(joyTick);
+    lookFlush();
     if (S.mode === 'lan' && S.lan) { /* fps counter */ const n = performance.now(); if (!S.lanT || n - S.lanT > 1000) { $('oFps').textContent = S.lan.frames || 0; S.lan.frames = 0; S.lanT = n; $('oLat').textContent = '–'; $('oCodec').textContent = 'H.264'; $('oBr').textContent = '–'; } }
     S.raf = requestAnimationFrame(loop);
   };
@@ -1886,6 +1990,6 @@ initRelease(); showDesktopBtn(); syncFitUI(); refreshShortcutTitles();
 function badge() { $('sigBadge').textContent = LOCAL_MODE ? 'Local mode: signaling via this phone, no internet needed' : settings.sig === 'own' ? 'Signaling: own server' : 'Signaling: public relay (ntfy)'; }
 badge(); drawQr(); renderDevices();
 // codecs info for debugging
-if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect, pictureRect, get layout() { return layout; }, maps, lookMove, releaseAll, setRootCaps, onPhoneMsg, hasRoot, rootSet, useProfile, PRESETS, sanitizeProfile, connType, Signal, LOCAL_MODE, iceServers, inSiteField, SITE_SHORTCUTS, isSiteShortcut, shortcutMod, shortcutHint, setDesktopCaps, toggleDesktop, requestDesktop, applyDesktop, onDisplayReply, FORCE_DESKTOP, mouseMsg, flushMouse, desktopSize, targetDesktopSize, maybeResendDesktop, effectiveFit, setFit, stageSize, joyRadii, joyTick };
+if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect, pictureRect, get layout() { return layout; }, maps, lookMove, releaseAll, setRootCaps, onPhoneMsg, hasRoot, rootSet, useProfile, PRESETS, sanitizeProfile, connType, Signal, LOCAL_MODE, iceServers, inSiteField, SITE_SHORTCUTS, isSiteShortcut, shortcutMod, shortcutHint, setDesktopCaps, toggleDesktop, requestDesktop, applyDesktop, onDisplayReply, FORCE_DESKTOP, mouseMsg, flushMouse, desktopSize, targetDesktopSize, maybeResendDesktop, effectiveFit, setFit, stageSize, joyRadii, joyTick, pollPad, deadStick, padToTouchOn };
 const pc = params.get('code');
 if (/^\d{6}$/.test(pc || '')) { boxes.forEach((b, i) => b.value = pc[i]); setTimeout(() => go(pc), 300); try { history.replaceState(null, '', location.pathname); } catch {} }

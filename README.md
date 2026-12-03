@@ -48,7 +48,7 @@ Pairing + QR, fullscreen mirror, mouse→touch (drag = touch, right-click = Back
 Latency figures are estimates. Real media/data-channel connectivity needs a real phone; the ntfy signaling path is covered by `server/ntfy-fallback-e2e.js` (WebSocket blocked → HTTP poll fallback).
 
 ## 1.3.3 notes
-Joystick WASD is more reliable for games with a floating/dynamic stick (GTA 5 and similar): `down` at the centre, a 3–4 frame ramp to the offset, the first `move` on the reliable channel, and a keep-alive `move` every ~50 ms while held. The mapper includes a **GTA 5** preset (Add preset…); drag any control in the editor to line it up. No reconnect work in this release.
+Joystick WASD is more reliable for games with a floating/dynamic stick (GTA 5 and similar): `down` at the centre, a 3–4 frame ramp to the offset, the first `move` on the reliable channel, and a keep-alive `move` every ~50 ms while held. A gamepad can drive the same touch layout (toggle **Controller drives touch layout**, on by default in the GTA 5 preset) so left stick moves, right stick looks, and face buttons tap the on-screen controls; raw `pad` messages are not sent in that mode. The mapper includes a **GTA 5** preset (Add preset…); drag any control in the editor to line it up, and press-to-bind a gamepad button on a control. No reconnect work in this release.
 
 ## 1.3.2 notes
 Desktop mode requests a virtual display that matches the browser screen aspect (`screen × devicePixelRatio`, long side capped at 1920, even numbers) and goes fullscreen on the same click. A Fit / Fill / Stretch picker works in phone and desktop mode (default Fill in desktop, Fit on the phone). Tests: `server/desktop-e2e.js`. This release does not add reconnect support.
