@@ -41,7 +41,7 @@ The phone creates **two** channels: `input` (reliable, ordered; everything) and 
 
 
 Phone → web:
-* `{t:'hello', name, codecs:[...], w, h, rot}` — send on open. `w`/`h` are the current stream width and height in pixels (the web app sizes the stage from these, falling back to `videoWidth`/`videoHeight`). `rot` is the phone's display rotation in degrees (0/90/180/270). The stream is already oriented correctly (portrait upright, landscape when the phone is rotated), so the web app **does not** auto-rotate the picture from `rot`; the session **Rotate view** button (shortcut R, except in the Gaming profile where R is a game button) is a manual 0/90/180/270 CSS override, default 0, persisted per saved device.
+* `{t:'hello', name, codecs:[...], w, h, rot}` — send on open. `w`/`h` are the current stream width and height in pixels (the web app sizes the stage from these, falling back to `videoWidth`/`videoHeight`). `rot` is the phone's display rotation in degrees (0/90/180/270). The stream is already oriented correctly (portrait upright, landscape when the phone is rotated), so the web app **does not** auto-rotate the picture from `rot`; the session **Rotate view** button (shortcut R, except in the Gaming profile where R is a game button) is a manual 0/90/180/270 CSS override, default 0, persisted per saved device. The web app also has an **Orientation** control (Auto / Portrait / Landscape, chosen on the pairing screen or during a session, saved per device). Auto uses `w`/`h` as-is; Portrait or Landscape CSS-rotates the view 90° when the stream's aspect does not already match, then adds any manual ↻ on top. Coordinate mapping is the same rotate-view path. This is client-side only — no extra signaling.
 * `{t:'stats', fps, bitrate, tempC, battery, w, h, rot}` — ~every 1–2 s. `tempC` ≥ 42 shows a heat warning. `w`/`h`/`rot` are the same fields as in `hello` and may change if the phone is turned; a `w`/`h` change resizes the stage. `rot` stays informational.
 * optional: `{t:'clip', text}` (phone clipboard → web), file transfer below.
 
@@ -58,3 +58,7 @@ Gaming profile note: with the default layout, W/A/S/D are **not** sent as `key`;
 
 ## 5. Direct LAN mode (RemotePhone-style apps, `wss://<ip>:8765`)
 Implemented per https://github.com/dpk404/remote-phone PROTOCOL.md: binary frames (9-byte header: type, ms timestamp, size; 0x00 SPS/PPS, 0x01 key, 0x02 delta, 0x11 PCM), JSON `hello/info/approval/challenge/auth/touch/key/text/scroll/toggle_audio/request_keyframe`, WebCodecs H.264 decode. The browser must trust the phone's self-signed certificate once by opening `https://<ip>:8765` (the UI has a button for it). Single-touch only; no WASD layout/gamepad over this path.
+
+## Web client notes
+
+* **Picture-in-Picture:** the **Pop out** button (shortcut P, except in the Gaming profile) prefers Chrome/Edge **Document Picture-in-Picture**, which opens a window that keeps the stream, orientation, session controls, and touch/keyboard input. If that API is unavailable, it falls back to `HTMLVideoElement.requestPictureInPicture()` (view-only; the picture is drawn already rotated to match the chosen orientation). If neither is supported, the UI says so and nothing is opened.
