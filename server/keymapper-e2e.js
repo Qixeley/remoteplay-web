@@ -24,7 +24,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
     window.__log = []; const mk = n => ({ readyState: 'open', send: m => window.__log.push({ ch: n, ...JSON.parse(m) }) });
     S.mode = 'rtc'; S.dc = mk('input'); S.fast = mk('fast'); S.vw = 1920; S.vh = 1080; S.profile = 'gaming'; S.phone = S.phone || {};
     rp.useProfile('Roblox (mobile)'); rp.startLoops();
-    return rp.layout.controls.map(c => ({ type: c.type, id: c.id, x: c.x, y: c.y, ax: c.ax, ay: c.ay, x0: c.x0, x1: c.x1 }));
+    return rp.layout.controls.map(c => ({ type: c.type, id: c.id, x: c.x, y: c.y, r: c.r, floating: !!c.floating, ax: c.ax, ay: c.ay, x0: c.x0, x1: c.x1 }));
   });
   const joy = info.find(c => c.type === 'joy'), look = info.find(c => c.type === 'look');
   const take = () => page.evaluate(() => window.__log.splice(0).filter(m => m.t === 'touch'));
@@ -32,14 +32,24 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   const idx = info.indexOf(joy), lidx = info.indexOf(look), tidx = info.findIndex(c => c.type === 'tap');
   const JID = 100 + idx, TID = 100 + tidx, LID = 200 + lidx;
 
-  // W held → joystick finger down at centre, moves up
-  await page.keyboard.down('KeyW'); await frames(8);
-  let m = await take(); const jm = m.filter(x => x.id === JID);
+  // W held → down at centre, then a ramped move (first move on reliable input), then full offset
+  await page.keyboard.down('KeyW'); await frames(2);
+  let m = await take(); let jm = m.filter(x => x.id === JID);
   ok(jm[0] && jm[0].a === 'down' && Math.abs(jm[0].x - joy.x) < 1e-3 && Math.abs(jm[0].y - joy.y) < 1e-3, 'W: joystick down at centre');
-  ok(jm.slice(1).every(x => x.a === 'move') && jm.length > 2, 'W: joystick moves');
-  ok(jm[jm.length - 1].y < joy.y - 0.05 && Math.abs(jm[jm.length - 1].x - joy.x) < 1e-3, 'W: finger moved up (negative y), x unchanged');
-  ok(jm.slice(1).every(x => x.ch === 'fast'), 'joystick moves use input-fast; down on input');
   ok(jm[0].ch === 'input', 'joystick down uses reliable channel');
+  const firstMv = jm.find(x => x.a === 'move');
+  ok(firstMv && firstMv.ch === 'input', 'first move after down is on reliable input: ' + JSON.stringify(firstMv));
+  ok(firstMv && firstMv.y < joy.y - 0.005 && firstMv.y > joy.y - (joy.r || 0.11) + 0.005,
+    'first move is ramped, not the full offset: y=' + (firstMv && firstMv.y) + ' centre=' + joy.y);
+  await frames(8); m = await take(); jm = m.filter(x => x.id === JID);
+  ok(jm.length >= 1 && jm.every(x => x.a === 'move'), 'W: further ramped moves: ' + jm.length);
+  ok(jm[jm.length - 1].y < joy.y - 0.05 && Math.abs(jm[jm.length - 1].x - joy.x) < 1e-3, 'W: finger moved up (negative y), x unchanged');
+  ok(jm.every(x => x.ch === 'fast'), 'later joystick moves use input-fast');
+  const fullY = jm[jm.length - 1].y;
+  await new Promise(r => setTimeout(r, 180)); await frames(2);
+  m = await take(); const keep = m.filter(x => x.id === JID && x.a === 'move');
+  ok(keep.length >= 2, 'continuous re-send while held (~50ms): ' + keep.length);
+  ok(keep.every(x => Math.abs(x.y - fullY) < 0.02), 'keep-alives stay at the target offset');
   // + D → diagonal
   await page.keyboard.down('KeyD'); await frames(10); m = await take();
   const dj = m.filter(x => x.id === JID).pop();
@@ -73,6 +83,73 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await page.keyboard.down('Space'); await page.keyboard.up('Space'); await frames(2);
   const all = await page.evaluate(() => window.__log.splice(0));
   ok(!all.some(x => x.t === 'key'), 'mapped keys are not also sent as key events');
+
+  // GTA 5 preset: floating joystick + mapped buttons + camera anchor
+  const gta = await page.evaluate(() => {
+    const rp = window.__rp;
+    const raw = rp.PRESETS['GTA 5']();
+    const p = rp.sanitizeProfile(raw);
+    rp.maps.list['GTA 5'] = p;
+    rp.useProfile('GTA 5');
+    const cs = rp.layout.controls;
+    const by = (t, lab) => cs.find(c => c.type === t && c.label === lab);
+    return {
+      names: Object.keys(rp.PRESETS),
+      joy: by('joy', 'Move'),
+      look: cs.find(c => c.type === 'look'),
+      aim: by('mouse', 'Aim'),
+      attack: by('mouse', 'Attack'),
+      sprint: by('tap', 'Sprint'),
+      reload: by('tap', 'Reload'),
+      weapons: by('tap', 'Weapons'),
+      crouch: by('tap', 'Crouch'),
+      view: by('tap', 'View'),
+      pause: by('tap', 'Pause'),
+      phone: by('tap', 'Phone'),
+      enter: by('tap', 'Enter'),
+    };
+  });
+  const near = (a, b, e = 0.002) => Math.abs(a - b) <= e;
+  ok(gta.names.includes('GTA 5'), 'GTA 5 is in the preset picker');
+  ok(gta.joy && gta.joy.floating && near(gta.joy.x, 0.25) && near(gta.joy.y, 0.72) && near(gta.joy.r, 0.09),
+    'GTA floating joystick at 0.25,0.72 r=0.09: ' + JSON.stringify(gta.joy));
+  ok(gta.look && near(gta.look.ax, 0.60) && near(gta.look.ay, 0.45), 'GTA camera anchor ~0.60,0.45: ' + JSON.stringify(gta.look));
+  ok(gta.aim && gta.aim.button === 2 && near(gta.aim.x, 0.172) && near(gta.aim.y, 0.444), 'GTA right-click aim');
+  ok(gta.attack && gta.attack.button === 0 && near(gta.attack.x, 0.722) && near(gta.attack.y, 0.867), 'GTA left-click attack');
+  ok(gta.sprint && gta.sprint.codes && gta.sprint.codes.includes('Space') && gta.sprint.codes.includes('ShiftLeft') && near(gta.sprint.x, 0.826) && near(gta.sprint.y, 0.863), 'GTA Sprint on Space+Shift');
+  ok(gta.reload && gta.reload.code === 'KeyR' && near(gta.reload.x, 0.053) && near(gta.reload.y, 0.296), 'GTA Reload R');
+  ok(gta.weapons && gta.weapons.code === 'KeyQ' && near(gta.weapons.x, 0.053) && near(gta.weapons.y, 0.448), 'GTA Weapons Q');
+  ok(gta.crouch && gta.crouch.code === 'KeyC' && near(gta.crouch.x, 0.053) && near(gta.crouch.y, 0.715), 'GTA Crouch C');
+  ok(gta.view && gta.view.code === 'KeyV' && near(gta.view.x, 0.442) && near(gta.view.y, 0.074), 'GTA View V');
+  ok(gta.pause && gta.pause.code === 'KeyP' && near(gta.pause.x, 0.5) && near(gta.pause.y, 0.074), 'GTA Pause P');
+  ok(gta.phone && gta.phone.code === 'ArrowUp' && near(gta.phone.x, 0.938) && near(gta.phone.y, 0.188), 'GTA Phone Up');
+  ok(gta.enter && gta.enter.code === 'KeyF' && near(gta.enter.x, 0.930) && near(gta.enter.y, 0.389), 'GTA Enter F');
+
+  // floating GTA stick: down at centre, ramp, Shift/Space share the sprint pointer, all-keys-up
+  const ginfo = await page.evaluate(() => window.__rp.layout.controls.map(c => ({ type: c.type, label: c.label, id: c.id, x: c.x, y: c.y, r: c.r, floating: !!c.floating })));
+  const gj = ginfo.find(c => c.type === 'joy'), gs = ginfo.find(c => c.label === 'Sprint');
+  const GJID = 100 + ginfo.indexOf(gj), GSID = 100 + ginfo.indexOf(gs);
+  await page.evaluate(() => { window.__log.length = 0; });
+  await page.keyboard.down('KeyW'); await frames(4);
+  m = await take(); jm = m.filter(x => x.id === GJID);
+  ok(jm[0] && jm[0].a === 'down' && near(jm[0].x, gj.x, 0.002) && near(jm[0].y, gj.y, 0.002), 'GTA W: down at floating centre');
+  const gFirst = jm.find(x => x.a === 'move');
+  ok(gFirst && gFirst.ch === 'input' && gFirst.y < gj.y && gFirst.y > gj.y - 0.16 + 0.01, 'GTA W: first move ramped on input: ' + JSON.stringify(gFirst));
+  await frames(8); m = await take();
+  const gfull = m.filter(x => x.id === GJID && x.a === 'move').pop();
+  // r is 9% of width; at 1920x1080, ry = 0.09 * 1920/1080 = 0.16
+  ok(gfull && gfull.y < gj.y - 0.08, 'GTA W: ramped to a wide-radius offset: ' + JSON.stringify(gfull));
+  await page.keyboard.down('Space'); await frames(2); m = await take();
+  ok(m.some(x => x.id === GSID && x.a === 'down'), 'GTA Space: sprint pointer down');
+  await page.keyboard.down('ShiftLeft'); await frames(2); m = await take();
+  ok(!m.some(x => x.id === GSID && x.a === 'up'), 'GTA Shift while Space held does not lift sprint');
+  await page.keyboard.up('Space'); await frames(2); m = await take();
+  ok(!m.some(x => x.id === GSID && x.a === 'up'), 'GTA Space up while Shift held keeps sprint down');
+  await page.keyboard.up('ShiftLeft'); await frames(2); m = await take();
+  ok(m.some(x => x.id === GSID && x.a === 'up'), 'GTA all sprint keys up → pointer up');
+  await page.keyboard.up('KeyW'); await frames(4); m = await take();
+  ok(m.some(x => x.id === GJID && x.a === 'up'), 'GTA all WASD up → joystick pointer up');
+
   // root caps + screenoff
   const root = await page.evaluate(() => {
     const rp = window.__rp; window.__log.length = 0;

@@ -1,7 +1,7 @@
 'use strict';
 /* RemotePlay web client. See ../PROTOCOL.md for the wire contract. */
 /* ---- Release constants (edit here) ---- */
-const APP_VERSION = '1.3.2';
+const APP_VERSION = '1.3.3';
 const APK_URL = 'https://gofile.io/d/OvmY7NU0'; // APK 1.4.0
 const WAIT_PHONE_MS = 60000, WAIT_APPROVE_MS = 35000, WAIT_MEDIA_MS = 25000;
 const $ = id => document.getElementById(id);
@@ -67,7 +67,8 @@ const PROFILES = {
   productivity: { preset: 'quality', fps: 30, res: 1440, overlay: false, gameLayout: false, lowDelay: false },
 };
 /* Key-mapper profiles. Coordinates are normalized 0..1 of the streamed (phone) image, so they survive rotation/letterboxing.
-   Control types: tap {code,x,y,s}, joy {x,y,r,wasd,arrows,mag}, look {x0,y0,x1,y1,ax,ay,sens}, mouse {button,x,y,s}. */
+   Control types: tap {code,codes?,x,y,s}, joy {x,y,r,wasd,arrows,mag,floating}, look {x0,y0,x1,y1,ax,ay,sens}, mouse {button,x,y,s}.
+   Joystick r is a fraction of picture height, or of width when floating (default ~0.09). */
 const PRESETS = {
   'Roblox (mobile)': () => ({ controls: [
     { type: 'joy', label: 'Move', x: .14, y: .70, r: .11, wasd: true, arrows: true, mag: 1 },
@@ -82,6 +83,20 @@ const PRESETS = {
     { type: 'tap', label: 'Q', code: 'KeyQ', x: .78, y: .88, s: .05 },
     { type: 'look', label: 'Camera', x0: .52, y0: .08, x1: .98, y1: .92, ax: .75, ay: .35, sens: 1.4 },
   ] }),
+  'GTA 5': () => ({ controls: [
+    { type: 'joy', label: 'Move', x: .25, y: .72, r: .09, wasd: true, arrows: false, mag: 1, floating: true },
+    { type: 'look', label: 'Camera', x0: .55, y0: .18, x1: .88, y1: .72, ax: .60, ay: .45, sens: 1.4 },
+    { type: 'mouse', label: 'Aim', button: 2, x: .172, y: .444, s: .07 },
+    { type: 'mouse', label: 'Attack', button: 0, x: .722, y: .867, s: .07 },
+    { type: 'tap', label: 'Reload', code: 'KeyR', x: .053, y: .296, s: .06 },
+    { type: 'tap', label: 'Weapons', code: 'KeyQ', x: .053, y: .448, s: .06 },
+    { type: 'tap', label: 'Crouch', code: 'KeyC', x: .053, y: .715, s: .06 },
+    { type: 'tap', label: 'View', code: 'KeyV', x: .442, y: .074, s: .05 },
+    { type: 'tap', label: 'Pause', code: 'KeyP', x: .5, y: .074, s: .05 },
+    { type: 'tap', label: 'Phone', code: 'ArrowUp', x: .938, y: .188, s: .06 },
+    { type: 'tap', label: 'Enter', code: 'KeyF', x: .930, y: .389, s: .06 },
+    { type: 'tap', label: 'Sprint', code: 'Space', codes: ['Space', 'ShiftLeft', 'ShiftRight'], x: .826, y: .863, s: .07 },
+  ] }),
 };
 const MAX_CONTROLS = 30;
 function sanitizeControl(c) {
@@ -94,9 +109,18 @@ function sanitizeControl(c) {
     o.ax = n(c.ax, (o.x0 + o.x1) / 2, o.x0, o.x1); o.ay = n(c.ay, (o.y0 + o.y1) / 2, o.y0, o.y1); o.sens = n(c.sens, 1.4, .2, 6);
   } else {
     o.x = n(c.x, .5); o.y = n(c.y, .5);
-    if (c.type === 'joy') { o.r = n(c.r, .11, .04, .3); o.wasd = c.wasd !== false; o.arrows = !!c.arrows; o.mag = n(c.mag, 1, .2, 1); }
+    if (c.type === 'joy') {
+      o.floating = !!c.floating;
+      o.r = n(c.r, o.floating ? .09 : .11, .03, .4);
+      o.wasd = c.wasd !== false; o.arrows = !!c.arrows; o.mag = n(c.mag, 1, .2, 1);
+    }
     else o.s = n(c.s, .06, .02, .2);
-    if (c.type === 'tap') o.code = String(c.code || '').slice(0, 24);
+    if (c.type === 'tap') {
+      o.code = String(c.code || '').slice(0, 24);
+      const cs = Array.isArray(c.codes) ? c.codes : [];
+      const extra = cs.map(x => String(x || '').slice(0, 24)).filter(x => x && x !== o.code);
+      if (extra.length) o.codes = [o.code, ...extra].filter(Boolean).slice(0, 6);
+    }
     if (c.type === 'mouse') o.button = c.button === 2 ? 2 : 0;
   }
   return o;
@@ -521,14 +545,15 @@ async function syncKeyboardLock() {
 }
 
 /* ---------------- Sending input ---------------- */
-function sendInput(o) {
+function sendInput(o, opts) {
   if (S.mode === 'rtc') {
-    const f = S.fast && S.fast.readyState === 'open' && ((o.t === 'touch' && o.a === 'move') || o.t === 'pad' || (o.t === 'mouse' && (o.a === 'move' || o.a === 'rel'))) ? S.fast : S.dc; // unordered/lossy channel for moves
+    const wantFast = !(opts && opts.reliable) && ((o.t === 'touch' && o.a === 'move') || o.t === 'pad' || (o.t === 'mouse' && (o.a === 'move' || o.a === 'rel')));
+    const f = wantFast && S.fast && S.fast.readyState === 'open' ? S.fast : S.dc; // unordered/lossy channel for moves
     if (f && f.readyState === 'open') f.send(JSON.stringify(o));
   }
   else if (S.mode === 'lan' && S.lan) S.lan.sendInput(o);
 }
-const touch = (a, x, y, id = 0) => sendInput({ t: 'touch', a, x: +x.toFixed(4), y: +y.toFixed(4), id });
+const touch = (a, x, y, id = 0, reliable = false) => sendInput({ t: 'touch', a, x: +x.toFixed(4), y: +y.toFixed(4), id }, reliable ? { reliable: true } : undefined);
 const keyMsg = (a, code, key) => sendInput({ t: 'key', a, code, key });
 
 /* ---------------- Signaling ---------------- */
@@ -1160,6 +1185,15 @@ function onPtrDown(e) {
   if (e.button !== 0) return;
   const p = norm(e); mouseDown = true; e.target.setPointerCapture?.(e.pointerId);
   const lc = gaming() && !S.edit ? ctrlsOf('look').find(c => inRegion(c, p)) : null;
+  if (!lc && gaming() && !S.edit) {
+    const fj = ctrlsOf('joy').find(c => c.floating && p.x <= 0.55 && !RS(c).active);
+    if (fj) {
+      const s = RS(fj);
+      s.originX = p.x; s.originY = p.y; s.mouse = { x: 0, y: 0 }; s.floatPtr = true;
+      mouseId = pidOf(fj);
+      return; // joyTick sends down at this origin on the next frame
+    }
+  }
   mouseId = lc ? pidOf(lc) : 0;
   touch('down', p.x, p.y, mouseId);
 }
@@ -1170,6 +1204,7 @@ function onPtrMove(e) {
     S.pendingMouse = norm(e); return;
   }
   if (gaming() && S.lock && document.pointerLockElement) return lookMove(e.movementX, e.movementY);
+  if (gaming() && !S.edit && floatJoyMove(e)) return;
   if (!mouseDown) return; pendingMove = norm(e);
 }
 // high-rate input where supported (Chromium): pointerrawupdate; pointermove is ignored once raw events are seen
@@ -1180,6 +1215,7 @@ function onRaw(e) {
     S.pendingMouse = norm(e); return;
   }
   if (gaming() && S.lock && document.pointerLockElement) return lookMove(e.movementX, e.movementY);
+  if (gaming() && !S.edit && floatJoyMove(e)) return;
   if (mouseDown) pendingMove = norm(e);
 }
 function onPtrUp(e) {
@@ -1191,6 +1227,11 @@ function onPtrUp(e) {
     return;
   }
   if (gaming()) for (const m of ctrlsOf('mouse')) if (m.button === e.button && RS(m).down) tapUp(m);
+  const fj = gaming() ? ctrlsOf('joy').find(c => RS(c).floatPtr) : null;
+  if (fj) {
+    const s = RS(fj); s.mouse = null; s.floatPtr = false; s.originX = s.originY = null;
+    mouseDown = false; return;
+  }
   if (!mouseDown) return; mouseDown = false; const p = norm(e); flushMove(); touch('up', p.x, p.y, mouseId);
 }
 function flushMove() { if (pendingMove) { touch('move', pendingMove.x, pendingMove.y, mouseId); pendingMove = null; } }
@@ -1257,10 +1298,17 @@ function tapUp(c) { const s = RS(c); if (!s.down) return; s.down = false; touch(
 /* keyboard → controls. Only keys used by the active profile are captured; everything else keeps working. */
 const heldKeys = new Set(); let shift = false;
 const JOYKEYS = { wasd: ['KeyW', 'KeyA', 'KeyS', 'KeyD'], arrows: ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] };
+const tapCodes = c => {
+  const out = [];
+  if (c.code) out.push(c.code);
+  if (Array.isArray(c.codes)) c.codes.forEach(k => { if (k && !out.includes(k)) out.push(k); });
+  return out;
+};
+const tapForCode = code => layout.controls.find(c => c.type === 'tap' && tapCodes(c).includes(code));
 function mappedCodes() {
   const s = new Set();
   for (const c of layout.controls) {
-    if (c.type === 'tap' && c.code) s.add(c.code);
+    if (c.type === 'tap') tapCodes(c).forEach(k => s.add(k));
     if (c.type === 'joy') { if (c.wasd !== false) JOYKEYS.wasd.forEach(k => s.add(k)); if (c.arrows) JOYKEYS.arrows.forEach(k => s.add(k)); }
   }
   return s;
@@ -1313,9 +1361,9 @@ window.addEventListener('keydown', e => {
   if (gaming() && !S.desktop && !e.metaKey && !e.altKey) {
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { shift = true; if (!isMapped(e.code)) return; }
     if (isMapped(e.code)) {
-      const t = layout.controls.find(c => c.type === 'tap' && c.code === e.code);
+      heldKeys.add(e.code);
+      const t = tapForCode(e.code);
       if (t) tapDown(t);
-      if (JOYKEYS.wasd.includes(e.code) || JOYKEYS.arrows.includes(e.code)) heldKeys.add(e.code);
       return;
     }
   }
@@ -1328,14 +1376,30 @@ window.addEventListener('keyup', e => {
   if (S.edit) return; e.preventDefault();
   if (gaming() && !S.desktop) {
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { shift = false; if (!isMapped(e.code)) return; }
-    if (isMapped(e.code)) { layout.controls.filter(c => c.type === 'tap' && c.code === e.code).forEach(tapUp); heldKeys.delete(e.code); return; }
+    if (isMapped(e.code)) {
+      heldKeys.delete(e.code);
+      const t = tapForCode(e.code);
+      if (t && !tapCodes(t).some(k => heldKeys.has(k))) tapUp(t);
+      return;
+    }
   }
   sendKey('up', e);
 });
 window.addEventListener('blur', () => S.mode && releaseAll());
 document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' && S.mode) releaseAll(); });
 
-/* joysticks: WASD / arrows (or the mouse on the on-screen stick) → held finger at the centre, moved to centre + r·dir */
+/* joysticks: WASD / arrows (or a floating / on-screen stick) → down at the centre, then
+   3–4 ramped moves to the target, with a keep-alive move every ~50 ms while held.
+   r is a fraction of picture height, or of width when `floating` (default 0.09). */
+const JOY_RAMP = 4, JOY_RESEND_MS = 50;
+function joyRadii(c, vw, vh) {
+  if (c.floating) {
+    const rW = clamp(Number.isFinite(+c.r) ? +c.r : 0.09, 0.03, 0.4);
+    return { rx: rW, ry: rW * (vw || 1) / (vh || 1) };
+  }
+  const rH = clamp(Number.isFinite(+c.r) ? +c.r : 0.11, 0.03, 0.4);
+  return { rx: rH * (vh || 1) / (vw || 1), ry: rH };
+}
 function joyVec(c) {
   const s = RS(c); if (s.mouse) return s.mouse;
   const w = c.wasd !== false, a = !!c.arrows, k = (k1, k2) => (w && heldKeys.has(k1)) || (a && heldKeys.has(k2));
@@ -1343,20 +1407,49 @@ function joyVec(c) {
   const m = Math.hypot(x, y); if (!m) return { x: 0, y: 0 };
   const mag = shift ? 1 : (c.mag || 1); return { x: x / m * mag, y: y / m * mag }; // diagonals normalized; Shift = full deflection
 }
+function floatJoyMove(e) {
+  const fj = ctrlsOf('joy').find(c => RS(c).floatPtr); if (!fj) return false;
+  const s = RS(fj), p = norm(e), { vw, vh } = nativeSize(), { rx, ry } = joyRadii(fj, vw, vh);
+  let x = (p.x - (s.originX ?? fj.x)) / (rx || 1), y = (p.y - (s.originY ?? fj.y)) / (ry || 1);
+  const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
+  s.mouse = { x, y };
+  return true;
+}
 function joyTick(c) {
-  const s = RS(c), v = joyVec(c), { vw, vh } = nativeSize(), rx = c.r * vh / vw, ry = c.r, pid = pidOf(c);
+  const s = RS(c), v = joyVec(c), { vw, vh } = nativeSize(), { rx, ry } = joyRadii(c, vw, vh), pid = pidOf(c);
   const knob = layer.querySelector(`[data-id="${c.id}"] i`);
-  if (v.x || v.y) {
-    const tx = c.x + v.x * rx, ty = c.y + v.y * ry;
-    if (!s.active) { s.active = true; s.cx = c.x; s.cy = c.y; touch('down', c.x, c.y, pid); }
-    s.cx += (tx - s.cx) * .5; s.cy += (ty - s.cy) * .5;
-    if (Math.abs(tx - s.cx) < 1e-4) s.cx = tx; if (Math.abs(ty - s.cy) < 1e-4) s.cy = ty;
-    if (s.cx !== s.lx || s.cy !== s.ly) { touch('move', s.cx, s.cy, pid); s.lx = s.cx; s.ly = s.cy; }
+  if (v.x || v.y || s.floatPtr) {
+    const ox = s.originX != null ? s.originX : c.x, oy = s.originY != null ? s.originY : c.y;
+    const tx = ox + v.x * rx, ty = oy + v.y * ry;
+    const now = performance.now();
+    if (!s.active) {
+      s.active = true; s.cx = ox; s.cy = oy; s.ox = ox; s.oy = oy;
+      s.gx = s.gy = s.lx = s.ly = null; s.ramp = 0; s.lastSend = 0;
+      touch('down', ox, oy, pid);
+      if (knob) knob.style.transform = `translate(calc(-50% + ${v.x * 50}%),calc(-50% + ${v.y * 50}%))`;
+      return; // first move goes out on a later frame, on the reliable channel
+    }
+    s.ramp = (s.ramp || 0) + 1;
+    s.gx = s.gx == null ? tx : s.gx + (tx - s.gx) * .5;
+    s.gy = s.gy == null ? ty : s.gy + (ty - s.gy) * .5;
+    if (Math.hypot(tx - s.gx, ty - s.gy) < 1e-4) { s.gx = tx; s.gy = ty; }
+    const k = Math.min(1, s.ramp / JOY_RAMP);
+    if (k < 1) { s.cx = s.ox + (s.gx - s.ox) * k; s.cy = s.oy + (s.gy - s.oy) * k; }
+    else { s.cx = s.gx; s.cy = s.gy; }
+    const moved = s.cx !== s.lx || s.cy !== s.ly;
+    const due = !s.lastSend || (now - s.lastSend) >= JOY_RESEND_MS;
+    if (moved || due) {
+      const first = s.lx == null;
+      touch('move', s.cx, s.cy, pid, first);
+      s.lx = s.cx; s.ly = s.cy; s.lastSend = now;
+    }
     if (knob) knob.style.transform = `translate(calc(-50% + ${v.x * 50}%),calc(-50% + ${v.y * 50}%))`;
   } else if (s.active) joyStop(c);
 }
 function joyStop(c) {
-  const s = RS(c); if (s.active) { touch('up', s.cx, s.cy, pidOf(c)); s.active = false; s.lx = s.ly = null; }
+  const s = RS(c); if (s.active) { touch('up', s.cx, s.cy, pidOf(c)); s.active = false; }
+  s.lx = s.ly = s.gx = s.gy = s.ox = s.oy = s.originX = s.originY = null;
+  s.ramp = 0; s.lastSend = 0; s.floatPtr = false; s.mouse = null;
   const k = layer.querySelector(`[data-id="${c.id}"] i`); if (k) k.style.transform = 'translate(-50%,-50%)';
 }
 
@@ -1368,7 +1461,11 @@ function positionLayer() {
   const h = (surf && surf.clientHeight) || 0;
   layout.controls.forEach(c => {
     const el = layer.querySelector(`[data-id="${c.id}"]`); if (!el) return;
-    if (c.type === 'joy') el.style.width = el.style.height = c.r * 2 * h + 'px';
+    if (c.type === 'joy') {
+      const w = (surf && surf.clientWidth) || 0;
+      const px = c.floating ? c.r * 2 * w : c.r * 2 * h;
+      el.style.width = el.style.height = px + 'px';
+    }
     else if (c.type !== 'look') el.style.width = el.style.height = c.s * 2 * h + 'px';
   });
 }
@@ -1415,7 +1512,7 @@ function dragCtrl(c, el, e0, mode) {
     const p = norm(ev);
     if (mode === 'size') {
       if (c.type === 'look') { c.x1 = clamp(p.x, c.x0 + .05); c.y1 = clamp(p.y, c.y0 + .05); c.ax = clamp(c.ax, c.x0, c.x1); c.ay = clamp(c.ay, c.y0, c.y1); }
-      else { const d = Math.hypot((p.x - c.x) * vw, (p.y - c.y) * vh) / vh; if (c.type === 'joy') c.r = clamp(d, .04, .3); else c.s = clamp(d, .02, .2); }
+      else { const dH = Math.hypot((p.x - c.x) * vw, (p.y - c.y) * vh) / vh; if (c.type === 'joy') c.r = clamp(c.floating ? dH * vh / vw : dH, .03, .4); else c.s = clamp(dH, .02, .2); }
     } else {
       const dx = p.x - p0.x, dy = p.y - p0.y;
       if (c.type === 'look') { const w = start.x1 - start.x0, h = start.y1 - start.y0; c.x0 = clamp(start.x0 + dx, 0, 1 - w); c.y0 = clamp(start.y0 + dy, 0, 1 - h); c.x1 = c.x0 + w; c.y1 = c.y0 + h; c.ax = clamp(start.ax + (c.x0 - start.x0), c.x0, c.x1); c.ay = clamp(start.ay + (c.y0 - start.y0), c.y0, c.y1); }
@@ -1430,7 +1527,7 @@ function select(c) { S.sel = c.id; layer.querySelectorAll('.sel').forEach(x => x
 function delSel() { layout.controls = layout.controls.filter(c => c.id !== S.sel); S.sel = null; saveMaps(); maps.list[maps.active] = layout; renderLayout(); inspect(); }
 function addControl(type) {
   if (layout.controls.length >= MAX_CONTROLS) return toast('Too many controls');
-  const base = { tap: { type: 'tap', label: 'Key', code: '', x: .5, y: .5, s: .06 }, joy: { type: 'joy', label: 'Move', x: .15, y: .65, r: .11, wasd: true, arrows: false, mag: 1 },
+  const base = { tap: { type: 'tap', label: 'Key', code: '', x: .5, y: .5, s: .06 }, joy: { type: 'joy', label: 'Move', x: .15, y: .65, r: .09, wasd: true, arrows: false, mag: 1, floating: false },
     look: { type: 'look', label: 'Camera', x0: .5, y0: .1, x1: .98, y1: .9, ax: .74, ay: .5, sens: 1.4 }, mouse: { type: 'mouse', label: 'Click', button: 0, x: .5, y: .5, s: .06 } }[type];
   const c = sanitizeControl(base); layout.controls.push(c); saveMaps(); renderLayout(); select(c);
   if (type === 'tap') { S.assign = c; inspect(); }
@@ -1448,7 +1545,15 @@ function inspect() {
   row(title, lab, btn('🗑 Delete', delSel));
   const chk = (t, v, f) => { const l = document.createElement('label'); const i = document.createElement('input'); i.type = 'checkbox'; i.checked = v; i.onchange = () => { f(i.checked); saveMaps(); renderLayout(); }; l.append(i, ' ' + t); return l; };
   if (c.type === 'tap') row(btn(S.assign === c ? 'Press a key… (Esc cancels)' : 'Key: ' + keyLabel(c.code) + ' — change', () => { S.assign = c; inspect(); }));
-  if (c.type === 'joy') row(chk('WASD', c.wasd !== false, v => c.wasd = v), chk('Arrow keys', !!c.arrows, v => c.arrows = v), chk('Full speed', (c.mag || 1) >= 1, v => c.mag = v ? 1 : .6));
+  if (c.type === 'joy') {
+    row(chk('WASD', c.wasd !== false, v => c.wasd = v), chk('Arrow keys', !!c.arrows, v => c.arrows = v), chk('Full speed', (c.mag || 1) >= 1, v => c.mag = v ? 1 : .6), chk('Floating', !!c.floating, v => { c.floating = v; if (v && !(c.r > 0 && c.r <= .2)) c.r = .09; }));
+    const rr = document.createElement('input'); rr.type = 'range'; rr.min = '0.03'; rr.max = '0.25'; rr.step = '0.01'; rr.value = c.r;
+    const sv = document.createElement('span');
+    const unit = () => (c.floating ? '% of width' : '% of height');
+    sv.textContent = Math.round(c.r * 100) + unit();
+    rr.oninput = () => { c.r = +rr.value; saveMaps(); sv.textContent = Math.round(c.r * 100) + unit(); positionLayer(); };
+    const l = document.createElement('label'); l.append('Radius ', rr, sv); row(l);
+  }
   if (c.type === 'mouse') { const sel = document.createElement('select'); sel.innerHTML = '<option value="0">Left click</option><option value="2">Right click</option>'; sel.value = c.button; sel.onchange = () => { c.button = +sel.value; saveMaps(); renderLayout(); }; row(sel); }
   if (c.type === 'look') {
     const r = document.createElement('input'); r.type = 'range'; r.min = .2; r.max = 4; r.step = .1; r.value = c.sens; r.oninput = () => { c.sens = +r.value; saveMaps(); sv.textContent = (+r.value).toFixed(1) + '×'; };
@@ -1781,6 +1886,6 @@ initRelease(); showDesktopBtn(); syncFitUI(); refreshShortcutTitles();
 function badge() { $('sigBadge').textContent = LOCAL_MODE ? 'Local mode: signaling via this phone, no internet needed' : settings.sig === 'own' ? 'Signaling: own server' : 'Signaling: public relay (ntfy)'; }
 badge(); drawQr(); renderDevices();
 // codecs info for debugging
-if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect, pictureRect, get layout() { return layout; }, maps, lookMove, releaseAll, setRootCaps, onPhoneMsg, hasRoot, rootSet, useProfile, PRESETS, connType, Signal, LOCAL_MODE, iceServers, inSiteField, SITE_SHORTCUTS, isSiteShortcut, shortcutMod, shortcutHint, setDesktopCaps, toggleDesktop, requestDesktop, applyDesktop, onDisplayReply, FORCE_DESKTOP, mouseMsg, flushMouse, desktopSize, targetDesktopSize, maybeResendDesktop, effectiveFit, setFit, stageSize };
+if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect, pictureRect, get layout() { return layout; }, maps, lookMove, releaseAll, setRootCaps, onPhoneMsg, hasRoot, rootSet, useProfile, PRESETS, sanitizeProfile, connType, Signal, LOCAL_MODE, iceServers, inSiteField, SITE_SHORTCUTS, isSiteShortcut, shortcutMod, shortcutHint, setDesktopCaps, toggleDesktop, requestDesktop, applyDesktop, onDisplayReply, FORCE_DESKTOP, mouseMsg, flushMouse, desktopSize, targetDesktopSize, maybeResendDesktop, effectiveFit, setFit, stageSize, joyRadii, joyTick };
 const pc = params.get('code');
 if (/^\d{6}$/.test(pc || '')) { boxes.forEach((b, i) => b.value = pc[i]); setTimeout(() => go(pc), 300); try { history.replaceState(null, '', location.pathname); } catch {} }
