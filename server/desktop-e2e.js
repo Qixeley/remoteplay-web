@@ -92,18 +92,19 @@ function serve() {
     const d = window.__rp.desktopSize;
     return { a: d(1366, 768, 1), b: d(1920, 1080, 1), c: d(2256, 1504, 1.5) };
   });
-  ok(sizes.a.w === 1366 && sizes.a.h === 768 && sizes.a.w % 2 === 0 && sizes.a.h % 2 === 0,
-    'desktopSize(1366x768 @1) = 1366x768: ' + JSON.stringify(sizes.a));
+  ok(sizes.a.w === 1920 && sizes.a.h === 1080 && sizes.a.w % 2 === 0 && sizes.a.h % 2 === 0,
+    'desktopSize(1366x768 @1) upscales to 1920x1080 (long side at least 1920): ' + JSON.stringify(sizes.a));
+  ok(Math.abs(sizes.a.w / sizes.a.h - 1366 / 768) < 1e-3, '1366x768 @1 keeps 16:9 aspect');
   ok(sizes.b.w === 1920 && sizes.b.h === 1080, 'desktopSize(1920x1080 @1) = 1920x1080: ' + JSON.stringify(sizes.b));
   ok(sizes.c.w === 1920 && sizes.c.h === 1280, 'desktopSize(2256x1504 @1.5) caps long side at 1920 and keeps 3:2: ' + JSON.stringify(sizes.c));
   ok(Math.abs(sizes.c.w / sizes.c.h - 2256 / 1504) < 1e-6, '2256x1504 @1.5 keeps exact aspect');
 
-  await page.evaluate(() => { window.__log.splice(0); window.__rp.toggleDesktop(); });
+  await page.evaluate(() => { try { localStorage.removeItem('rp.deskScale'); } catch {} window.__rp.S.deskScale = 'normal'; window.__log.splice(0); window.__rp.toggleDesktop(); });
   s = await snap(page);
   const wantSz = await page.evaluate(() => window.__rp.desktopSize(screen.width, screen.height, devicePixelRatio));
   const disp = s.log.filter(m => m.t === 'display');
-  ok(disp.length === 1 && disp[0].mode === 'desktop' && disp[0].w === wantSz.w && disp[0].h === wantSz.h && disp[0].ch === 'input',
-    'toggle sends screen-aspect display size ' + JSON.stringify(wantSz) + ' (got ' + JSON.stringify(disp) + ')');
+  ok(disp.length === 1 && disp[0].mode === 'desktop' && disp[0].w === wantSz.w && disp[0].h === wantSz.h && disp[0].ch === 'input' && disp[0].scale === 'normal',
+    'toggle sends screen-aspect display size with scale:normal ' + JSON.stringify(wantSz) + ' (got ' + JSON.stringify(disp) + ')');
   ok(!s.desktop, 'mode not applied until the phone replies ok');
   ok(s.on, 'toggle looks on while waiting for a reply');
 
@@ -232,7 +233,33 @@ function serve() {
   ok(!s.log.some(m => m.t === 'key' && m.code === 'KeyR'),
     'Desktop mode: Ctrl+Alt+R is not also sent as KeyR: ' + JSON.stringify(s.log.filter(m => m.t === 'key')));
 
-  ok(await page.evaluate(() => window.__rp.effectiveFit()) === 'fill', 'desktop mode default fit is Fill');
+  ok(await page.evaluate(() => window.__rp.effectiveFit()) === 'fit', 'desktop mode default fit is Fit (nothing cropped)');
+
+  // DeX zoom: changing scale re-sends display with the new scale (APK 1.6.3+)
+  await page.evaluate(() => { window.__log.splice(0); window.__rp.setDeskScale('large'); });
+  s = await snap(page);
+  const scMsg = s.log.filter(m => m.t === 'display');
+  ok(scMsg.length >= 1 && scMsg[scMsg.length - 1].mode === 'desktop' && scMsg[scMsg.length - 1].scale === 'large' && scMsg[scMsg.length - 1].w === wantSz.w,
+    'DeX zoom Large re-sends display with scale:large: ' + JSON.stringify(scMsg));
+  ok(await page.evaluate(() => window.__rp.deskScale()) === 'large', 'deskScale() is large after the click');
+  const scaleUi = await page.evaluate(() => ({
+    hidden: !!(document.getElementById('deskScaleRow') && document.getElementById('deskScaleRow').hidden),
+    on: [...document.querySelectorAll('#deskScaleBar button')].filter(b => b.classList.contains('on')).map(b => b.dataset.scale),
+  }));
+  ok(!scaleUi.hidden && scaleUi.on.join() === 'large', 'DeX zoom row is visible in desktop mode and Large is selected: ' + JSON.stringify(scaleUi));
+  const labels = await page.evaluate(() => [...document.querySelectorAll('#deskScaleBar button')].map(b => [b.dataset.scale, b.textContent.trim()]));
+  ok(labels[0][0] === 'small' && /Larger/.test(labels[0][1]) && labels[2][0] === 'large' && /Smaller/.test(labels[2][1]),
+    'DeX zoom labels: small=Larger UI, large=Smaller UI: ' + JSON.stringify(labels));
+  // Ack the scale request so desktopPending is cleared, and check displayW/H mapping (APK 1.6.3).
+  await page.evaluate(() => window.__rp.onPhoneMsg({ t: 'display', mode: 'desktop', ok: true, w: 1920, h: 1080, dpi: 130, displayW: 1600, displayH: 900 }));
+  const deskMetrics = await page.evaluate(() => { const n = window.__rp.nativeSize(); return { vw: n.vw, vh: n.vh, dpi: window.__rp.S.deskDpi, dW: window.__rp.S.displayW, dH: window.__rp.S.displayH }; });
+  ok(deskMetrics.vw === 1600 && deskMetrics.vh === 900 && deskMetrics.dpi === 130,
+    'display reply uses displayW×displayH for nativeSize/mouse space: ' + JSON.stringify(deskMetrics));
+  await page.evaluate(() => window.__rp.onPhoneMsg({ t: 'display', mode: 'desktop', ok: true, w: 1920, h: 1080, dpi: 160, displayW: 1920, displayH: 1080 }));
+  ok(await page.evaluate(() => { const n = window.__rp.nativeSize(); return n.vw === 1920 && n.vh === 1080 && window.__rp.S.deskDpi === 160; }),
+    'second verified display reply updates displayW/H and dpi');
+  await page.evaluate(() => window.__rp.setDeskScale('normal', true));
+  await page.evaluate(() => window.__rp.onPhoneMsg({ t: 'display', mode: 'desktop', ok: true, w: (window.__rp.S.deskReq || {}).w, h: (window.__rp.S.deskReq || {}).h, dpi: 160, displayW: (window.__rp.S.deskReq || {}).w, displayH: (window.__rp.S.deskReq || {}).h }));
 
   // Resize re-send (debounced ~800ms) when aspect changes
   await page.evaluate(() => { window.__log.splice(0); });
@@ -257,7 +284,7 @@ function serve() {
     stage.style.cssText = 'position:fixed;inset:auto;top:0;left:0;width:800px;height:800px;display:grid;grid-template-rows:1fr;overflow:hidden;background:#000';
     const view = document.getElementById('view');
     view.style.cssText = 'position:relative;min-height:0;display:grid;place-items:center;overflow:hidden;width:800px;height:800px';
-    rp.S.rot = 0; rp.S.orient = 'landscape'; rp.S.vw = 1920; rp.S.vh = 1080;
+    rp.S.rot = 0; rp.S.orient = 'landscape'; rp.S.vw = 1920; rp.S.vh = 1080; rp.S.displayW = 1920; rp.S.displayH = 1080;
     const hit = (mode, nx, ny) => {
       rp.setFit(mode, true); rp.applyRotation();
       const viewR = document.getElementById('view').getBoundingClientRect();

@@ -81,6 +81,15 @@ const CODECS = [
   ok(mk.touchSmooth === 'off', 'low latency sends touchSmooth:off');
   mk = await q({ sel: 'auto', fps: 60, mbps: 0, wired: false, res: 1080, preset: 'Balanced', lowLat: false });
   ok(mk.touchSmooth === undefined, 'smooth mode does not send touchSmooth by itself');
+  // 1.5.2: auto:true + remember:false on Auto / low-latency, so a saved per-game profile cannot override them
+  let au = await q({ sel: 'auto', fps: 60, mbps: 0, wired: false, res: 1080, preset: 'Balanced', lowLat: false });
+  ok(au.auto === true && au.remember === false, 'Auto sends auto:true and remember:false: ' + JSON.stringify(au));
+  au = await q({ sel: 'auto', fps: 60, mbps: 0, wired: false, res: 1080, preset: 'Balanced', lowLat: true });
+  ok(au.auto === true && au.remember === false && au.mode === 'lowlat', 'Auto + low latency still sends auto:true and remember:false');
+  au = await q({ sel: '1080', fps: 60, mbps: 0, wired: false, res: 1080, preset: 'Balanced', lowLat: true });
+  ok(au.auto === undefined && au.remember === false && au.mode === 'lowlat', 'explicit 1080p in low latency: remember:false, no auto flag: ' + JSON.stringify({auto:au.auto,remember:au.remember}));
+  au = await q({ sel: '1080', fps: 60, mbps: 0, wired: false, res: 1080, preset: 'Balanced', lowLat: false });
+  ok(au.auto === undefined && au.remember === undefined, 'explicit 1080p in smooth mode does not send auto or remember (phone may save it per game)');
   await page.evaluate(() => { localStorage.removeItem('rp.touchOff'); window.__rp.S.lowLat = true; window.__log.length = 0; window.__rp.sendQuality(); });
   ok((await H.take(page, 'quality')).pop().touchSmooth === 'off', 'sendQuality in low latency: touchSmooth off');
   await page.evaluate(() => { window.__rp.S.lowLat = false; window.__rp.S.profile = 'desktop'; window.__log.length = 0; window.__rp.sendQuality(); });
@@ -143,6 +152,31 @@ const CODECS = [
   ok(!/phone /.test(b) && /not reported \(older APK\)/.test(await page.evaluate(() => window.__rp.diagReport())), 'older APK without lat: nothing shown, no errors');
   await page.evaluate(() => { window.__rp.S.frames = null; window.__rp.S.stat = null; window.__rp.S.phone = {}; window.__rp.updateStatsBadge(); });
   ok(await page.evaluate(() => document.getElementById('perfBadge').textContent.length > 0), 'badge degrades gracefully with no stats');
+
+  /* ---- 1.5.2: quality replies with applied + source ---- */
+  await page.evaluate(() => { document.getElementById('bQuality').value = 'auto'; document.getElementById('bRes').value = '1080'; document.getElementById('bPreset').value = 'balanced'; });
+  await page.evaluate(() => window.__rp.onPhoneMsg({ t: 'quality', applied: { res: 1440, bitrate: 20000, fps: 60, preset: 'Quality', codec: 'auto', mode: 'smooth', maxKbps: 0 }, source: 'site', w: 1440, h: 2560 }));
+  ok(await page.evaluate(() => document.getElementById('bQuality').value) === 'auto', 'site echo of Auto does not change the quality picker');
+  await page.evaluate(() => {
+    window.__rp.onPhoneMsg({ t: 'fg', pkg: 'com.game', label: 'Test Game', game: true });
+    window.__rp.onPhoneMsg({ t: 'quality', applied: { res: 720, bitrate: 6000, fps: 60, preset: 'Performance', codec: 'auto', mode: 'smooth', maxKbps: 0 }, source: 'profile', profile: 'com.game', w: 720, h: 1600 });
+  });
+  const appliedUi = await page.evaluate(() => ({
+    q: document.getElementById('bQuality').value,
+    preset: document.getElementById('bPreset').value,
+    fps: document.getElementById('bFps').value,
+    res: document.getElementById('bRes').value,
+    toast: (document.getElementById('toast') || {}).textContent,
+    toastOn: !!(document.getElementById('toast') && document.getElementById('toast').classList.contains('show')),
+  }));
+  ok(appliedUi.q === '720' && appliedUi.preset === 'performance' && appliedUi.fps === '60' && appliedUi.res === '720',
+    'profile apply updates quality controls: ' + JSON.stringify(appliedUi));
+  ok(appliedUi.toastOn && /saved quality/.test(appliedUi.toast) && /Test Game/.test(appliedUi.toast),
+    'profile apply toasts with the game name: ' + appliedUi.toast);
+  await page.evaluate(() => window.__rp.onPhoneMsg({ t: 'quality', applied: { res: 720, bitrate: 6000, fps: 60, preset: 'Performance' }, reason: 'thermal' }));
+  ok(await page.evaluate(() => /heat/.test((document.getElementById('toast') || {}).textContent || '')),
+    'thermal quality reply toasts without requiring source');
+  ok(await page.evaluate(() => document.getElementById('bQuality').value) === '720', 'thermal reply does not itself change the picker (already 720 from the profile)');
 
   /* ---- 1.5.0: ChromeOS (?cros=1): H.264 first even if the other codecs look efficient; no decodingInfo probe for them; weak decoder ---- */
   const h2 = await H.launch('?debug&cros=1', undefined, { beforeLoad: p => p.evaluateOnNewDocument(codecs => {
