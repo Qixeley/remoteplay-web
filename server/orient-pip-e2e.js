@@ -39,6 +39,7 @@ const near = (a, b, eps = 0.04) => Math.abs(a - b) <= eps;
   await page.waitForFunction(() => document.getElementById('video').videoWidth === 640, { timeout: 8000 });
   await page.evaluate(() => { __rp.applyPhoneSize({ w: 640, h: 360, rot: 0 }); __rp.setOrient('auto', true); });
 
+  await page.evaluate(() => __rp.setMenu(true));
   const bar = await page.evaluate(() => {
     const pip = document.getElementById('bPip');
     return {
