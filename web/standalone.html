@@ -87,7 +87,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:5px}
 .bar-in{pointer-events:auto;display:flex;gap:2px;align-items:center;background:#0c0e12e6;backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:14px;padding:4px;box-shadow:0 8px 30px #000a}
 .ib{width:38px;height:38px;padding:0;display:inline-grid;place-items:center;background:transparent;border:0;border-radius:10px;color:var(--tx)}
 .ib:hover{background:#ffffff14}.ib.on{background:#4d8dff2e;color:var(--ac)}.ib.danger:hover{background:#ef5b5b33}.ib.sm{width:30px;height:30px}.ib .ico{width:20px;height:20px}.ib.sm .ico{width:16px;height:16px}
-.ib.warn{color:#ffb067}.ib:disabled{opacity:.5}
+.ib.warn{color:#ffb067}.ib:disabled,.ib.busy{opacity:.5}
 .bar-handle{position:absolute;top:0;left:50%;transform:translateX(-50%);z-index:8;width:44px;height:16px;padding:0;display:grid;place-items:center;border-radius:0 0 10px 10px;background:#0c0e12aa;border:1px solid var(--line);border-top:0;color:var(--mut);opacity:.5}
 .bar-handle .ico{width:14px;height:14px}.bar-handle:hover{opacity:1;background:#0c0e12}
 .menu{pointer-events:auto;width:min(380px,calc(100vw - 20px));max-height:calc(100vh - 80px);overflow:auto;background:#0c0e12f2;backdrop-filter:blur(16px);border:1px solid var(--line);border-radius:16px;padding:10px;box-shadow:0 18px 60px #000c;font-size:13px}
@@ -2677,8 +2677,8 @@ const RP_ICONS = {"logo":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/200
 <script>'use strict';
 /* RemotePlay web client. See ../PROTOCOL.md for the wire contract. */
 /* ---- Release constants (edit here) ---- */
-const APP_VERSION = '1.4.0';
-const APK_URL = 'https://gofile.io/d/XI5P7zM3'; // APK 1.5.0
+const APP_VERSION = '1.4.1';
+const APK_URL = 'https://gofile.io/d/TKYs3t0e'; // APK 1.5.2
 const WAIT_PHONE_MS = 60000, WAIT_APPROVE_MS = 35000, WAIT_MEDIA_MS = 25000;
 const $ = id => document.getElementById(id);
 const dbg = (...a) => { if (/[?&]debug\b/.test(location.search)) console.log('[RemotePlay]', ...a); };
@@ -2862,7 +2862,7 @@ const S = {
   orient: ['auto', 'portrait', 'landscape'].includes(store.get('orient', 'auto')) ? store.get('orient', 'auto') : 'auto',
   pipWin: null, pipFallback: null,
   desktop: false, desktopWant: false, desktopCap: FORCE_DESKTOP, desktopPending: false,
-  showCursor: !!store.get('showCursor', false), prevOrient: null,
+  showCursor: store.get('showCursor') == null ? true : !!store.get('showCursor'), prevOrient: null,
   mouseBtns: new Set(), lastMouse: { x: 0.5, y: 0.5 }, pendingMouse: null, pendingRel: null,
   fitPref: ['fit', 'fill', 'stretch'].includes(store.get('fit', null)) ? store.get('fit') : null,
   deskReq: null,
@@ -3063,20 +3063,23 @@ function renderRoot() {
   S.rootOpts.forEach(o => {
     const l = document.createElement('label'), i = document.createElement('input'); i.type = 'checkbox'; i.checked = o.on; i.dataset.id = o.id; i.disabled = !!o.pending;
     i.onchange = () => o.id === 'screenoff' ? setBlackout(i.checked) : rootSet(o.id, i.checked);
-    l.append(i, ' ' + o.label); box.appendChild(l);
+    l.append(i, ' ' + o.label + (o.pending && isHidRoot(o) ? ' (Setting up…)' : '')); box.appendChild(l);
   });
 }
+const isHidRoot = o => !!(o && (o.id === 'hid' || /real keyboard/i.test(o.label || '')));
 function rootSet(id, on, fromBlackout) {
   const o = S.rootOpts.find(x => x.id === id); if (!o) return;
   o.pending = true; renderRoot();
-  ackedSend('root:' + id, { t: 'root', id, on: !!on }, { ms: 1500, onFail: () => {
+  const slow = isHidRoot(o);
+  ackedSend('root:' + id, { t: 'root', id, on: !!on }, { ms: slow ? 12000 : 1500, tries: slow ? 1 : 2, onFail: () => {
     if (!o.pending) return; o.pending = false; renderRoot();
-    if (id === 'screenoff') { sendInput({ t: 'blackout', on: !!on }); setBlackoutUi(!!on); } else toast('No reply from the phone for "' + o.label + '" (tried twice)', 4000);
+    if (id === 'screenoff') { sendInput({ t: 'blackout', on: !!on }); setBlackoutUi(!!on); } else toast('No reply from the phone for "' + o.label + '"' + (slow ? '' : ' (tried twice)'), 4000);
   } });
 }
 function rootSync(id, on) { const o = S.rootOpts.find(x => x.id === id); if (o) { o.on = on; o.pending = false; ackDone('root:' + id); renderRoot(); } }
 function onRootReply(m) {
   const o = S.rootOpts.find(x => x.id === m.id); if (!o) return;
+  if (m.pending) { o.pending = true; renderRoot(); return; } // keep waiting (up to 12s for hid) for the final reply
   ackDone('root:' + m.id); o.pending = false;
   if (m.ok === false) {
     toast('Root: ' + (o.label) + ' failed' + (m.err ? ' — ' + m.err : ''), 4000);
@@ -3270,15 +3273,16 @@ function setHidCaps(caps) {
 function toggleHid() { if (!(S.hidCap || FORCE_HID)) return; requestHid(!S.hidWant); }
 function requestHid(on) {
   S.hidWant = !!on;
-  const b = $('bHid'); if (b) { b.classList.toggle('on', S.hidWant); b.disabled = true; }
-  ackedSend('input', { t: 'hid', on: !!on }, { ms: 1000, onFail: () => {
-    S.hidWant = S.hid; syncHidUi(); toast('No reply from the phone for PC input (tried twice)', 4000);
+  const b = $('bHid'); if (b) { b.classList.toggle('on', S.hidWant); b.disabled = true; b.classList.add('busy'); b.title = 'Setting up…'; b.setAttribute('aria-label', 'Setting up…'); }
+  ackedSend('input', { t: 'hid', on: !!on }, { ms: 12000, tries: 1, onFail: () => {
+    S.hidWant = S.hid; syncHidUi(); toast('No reply from the phone for PC input', 4000);
   } });
 }
-/* The phone answers a {t:'hid',on} request with {t:'hid',on,ok,err,backend} and also with the alias {t:'input',mode,ok,err,backend};
-   either one settles the request, the second is a no-op. */
+/* The phone answers a {t:'hid',on} request with {t:'hid',on,ok,err,backend} and also with the alias {t:'input',mode,ok,err,backend}.
+   APK 1.5.2+ may first send {ok:true, pending:true, backend:'starting'}; that is not the final state — keep "Setting up…" and the 12s timer. */
 function onInputReply(m) {
   const on = m.t === 'hid' ? !!m.on : m.mode === 'hid';
+  if (m.pending) return; // keep waiting for the final reply
   const pending = ackDone('input');
   if (m.backend) S.hidBackend = m.backend;
   if (m.ok === false) { if (pending || S.hidWant !== S.hid) { S.hidWant = S.hid; syncHidUi(); toast(m.err ? String(m.err) : 'PC input failed', 4000); } return; }
@@ -3298,7 +3302,11 @@ function applyHid(on, silent) {
   if (!silent && prev !== on) toast(on ? 'PC input on: click the picture to capture the mouse (Esc releases)' : 'Touch input', 3000);
 }
 function syncHidUi() {
-  const b = $('bHid'); if (b) { b.disabled = false; b.classList.toggle('on', !!S.hidWant); }
+  const b = $('bHid'); if (b) {
+    b.disabled = false; b.classList.remove('busy'); b.classList.toggle('on', !!S.hidWant);
+    b.title = 'PC input: keyboard and mouse act like a real keyboard and mouse on the phone';
+    b.setAttribute('aria-label', 'PC input');
+  }
   refreshDesktopUi();
 }
 
@@ -3338,7 +3346,7 @@ function ackedSend(key, msg, o = {}) {
     sendInput(msg, { reliable: true });
     rec.t = setTimeout(() => {
       if (S.acks.get(key) !== rec) return;
-      if (rec.tries < 2) { diag('retry', key); attempt(); return; }
+      if (rec.tries < (o.tries || 2)) { diag('retry', key); attempt(); return; }
       S.acks.delete(key); diag('noack', key);
       if (o.onFail) o.onFail('no reply');
     }, o.ms || 1500);
