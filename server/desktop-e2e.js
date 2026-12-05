@@ -156,6 +156,12 @@ function serve() {
   const last = moves[moves.length - 1];
   ok(last && near(last.x, 0.25) && near(last.y, 0.4), 'hover coords normalized 0..1 of the video: ' + JSON.stringify(last));
   ok(s.log.every(m => m.t !== 'touch'), 'Desktop mode does not send touch for the cursor');
+  const cur = await page.evaluate(() => ({ show: window.__rp.S.showCursor, cls: document.getElementById('stage').classList.contains('show-cursor'), css: getComputedStyle(document.getElementById('video')).cursor }));
+  ok(cur.show && cur.cls && cur.css === 'default', 'Desktop mode shows the local browser cursor by default: ' + JSON.stringify(cur));
+  await page.evaluate(() => document.getElementById('bCursor').click());
+  const hid = await page.evaluate(() => ({ show: window.__rp.S.showCursor, cls: document.getElementById('stage').classList.contains('show-cursor'), css: getComputedStyle(document.getElementById('video')).cursor }));
+  ok(!hid.show && !hid.cls && hid.css === 'none', 'cursor toggle hides the local cursor: ' + JSON.stringify(hid));
+
 
   // left down / up
   await page.evaluate(() => { window.__log.splice(0); });

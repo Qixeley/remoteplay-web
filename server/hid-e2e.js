@@ -1,4 +1,4 @@
-// PC input (hid) toggle + ack/retry of the other phone toggles (1.4.0).
+// PC input (hid) toggle + ack/retry of the other phone toggles (1.4.1: hid waits 12s, no early retry).
 // usage: NODE_PATH=/tmp/node_modules node hid-e2e.js
 'use strict';
 const H = require('./_harness'); const { ok } = H;
@@ -18,6 +18,10 @@ const sentOf = (page, f) => page.evaluate(f => window.__log.filter(f ? m => m.t 
   ok(inp.length === 0, 'no legacy input message'); inp = await sentOf(page, 'hid');
   ok(inp.length === 1 && inp[0].on === true && inp[0].ch === 'input', 'click sends {t:hid,on:true} on the reliable channel');
   ok(await page.evaluate(() => !window.__rp.S.hid), 'mode is not applied before the phone confirms');
+  await page.evaluate(() => window.__rp.onPhoneMsg({ t: 'hid', on: true, ok: true, pending: true, backend: 'starting' }));
+  ok(await page.evaluate(() => { const b = document.getElementById('bHid'); return !window.__rp.S.hid && window.__rp.S.hidWant && b.disabled && /Setting up/.test(b.title); }), 'pending:true keeps Setting up… and does not apply hid yet');
+  await H.wait(400);
+  ok(await page.evaluate(() => !window.__rp.S.hid), 'still waiting after the pending reply');
   await page.evaluate(() => window.__rp.onPhoneMsg({ t: 'hid', on: true, ok: true, backend: 'uinput' }));
   ok(await page.evaluate(() => window.__rp.S.hid && window.__rp.pcMode()), 'phone reply {t:hid,on,ok:true,backend} switches to hid mode');
   await page.evaluate(() => window.__rp.onPhoneMsg({ t: 'input', mode: 'hid', ok: true, backend: 'uinput' }));
@@ -70,10 +74,12 @@ const sentOf = (page, f) => page.evaluate(f => window.__log.filter(f ? m => m.t 
   ok(await page.evaluate(() => !window.__rp.S.hid && !window.__rp.S.hidWant && !document.getElementById('bHid').classList.contains('on')), 'ok:false reverts the toggle and shows the error');
   ok(await page.evaluate(() => /keyboard service/i.test(document.getElementById('toast').textContent)), 'the phone error text is shown');
   await page.evaluate(() => { window.__log.length = 0; document.getElementById('bHid').click(); });
-  const t0 = Date.now(); await H.wait(1300); inp = await sentOf(page, 'hid');
-  ok(inp.length === 2 && inp.every(m => m.on === true), 'no reply: the request is resent once (' + inp.length + ' sends)');
-  await H.wait(1000);
-  ok(await page.evaluate(() => !window.__rp.S.hid && !window.__rp.S.hidWant && !document.getElementById('bHid').classList.contains('on')) && Date.now() - t0 < 3200, 'still no reply: reverted after about 2 s with an error');
+  ok(await page.evaluate(() => { const b = document.getElementById('bHid'); return b.disabled && /Setting up/.test(b.title) && /Setting up/.test(b.getAttribute('aria-label')); }), 'hid button shows Setting up… while waiting');
+  const t0 = Date.now(); await H.wait(2500); inp = await sentOf(page, 'hid');
+  ok(inp.length === 1 && inp[0].on === true, 'no reply: a single attempt, no early retry (' + inp.length + ' sends)');
+  ok(await page.evaluate(() => document.getElementById('bHid').disabled && window.__rp.S.hidWant && !window.__rp.S.hid), 'still waiting after 2.5 s (12 s timeout)');
+  await H.wait(10500);
+  ok(await page.evaluate(() => !window.__rp.S.hid && !window.__rp.S.hidWant && !document.getElementById('bHid').classList.contains('on') && !document.getElementById('bHid').disabled) && Date.now() - t0 > 11000 && Date.now() - t0 < 16000, 'still no reply: reverted after about 12 s with an error');
   ok(await page.evaluate(() => /No reply/i.test(document.getElementById('toast').textContent)), 'error toast shown');
 
   /* ---- other toggles: audio / blackout / root / display retry once then show an error ---- */
@@ -89,6 +95,21 @@ const sentOf = (page, f) => page.evaluate(f => window.__log.filter(f ? m => m.t 
   await H.wait(2300); const dp = await sentOf(page, 'display'); ok(dp.length === 2, 'display toggle: resent once without reply (' + dp.length + ')');
   await H.wait(2300); ok(await page.evaluate(() => !window.__rp.S.desktop && !window.__rp.S.desktopPending), 'display toggle: settled back after no reply');
   ok(await page.evaluate(() => window.__rp.DIAG.log.some(l => /noack|retry/.test(l.kind || l))), 'retries and failures are in the diagnostics log');
+  await page.evaluate(() => {
+    window.__rp.setRootCaps({ root: true, rootOpts: [{ id: 'hid', label: 'Real keyboard & mouse', on: false }, { id: 'perf', label: 'Performance governor', on: false }] });
+    window.__log.length = 0;
+    window.__rp.rootSet('hid', true);
+    window.__rp.rootSet('perf', true);
+  });
+  ok(await page.evaluate(() => /Setting up/.test(document.getElementById('rootList').textContent)), 'hid root option shows Setting up…');
+  await page.evaluate(() => window.__rp.onPhoneMsg({ t: 'root', id: 'hid', on: true, ok: true, pending: true, backend: 'starting' }));
+  ok(await page.evaluate(() => { const o = window.__rp.S.rootOpts.find(x => x.id === 'hid'); return o.pending && !o.on && /Setting up/.test(document.getElementById('rootList').textContent); }), 'root pending:true keeps Setting up… and does not turn the option on');
+  await page.evaluate(() => window.__rp.onPhoneMsg({ t: 'root', id: 'hid', on: true, ok: true, backend: 'uinput' }));
+  ok(await page.evaluate(() => { const o = window.__rp.S.rootOpts.find(x => x.id === 'hid'); return !o.pending && o.on; }), 'final root reply applies the option');
+  await H.wait(2500);
+  const roots = await sentOf(page, 'root');
+  ok(roots.filter(m => m.id === 'hid').length === 1, 'hid root option: single attempt, no early retry');
+  ok(roots.filter(m => m.id === 'perf').length === 2, 'other root options still retry once');
 
   await H.finish(h, 'hid-e2e');
 })().catch(e => { console.error('FAIL', e); process.exit(1); });
