@@ -12,7 +12,7 @@ function extract(src, startRe, endRe) {
   return src.slice(s, e);
 }
 
-const settings = { sig: 'ntfy', ntfy: 'https://ntfy.sh' };
+const settings = { sig: 'ntfy', ntfy: 'https://ntfy.sh' }; // ntfy base is replaced in main() by the hermetic fake-ntfy server (NTFY_REAL=1 uses the public one)
 const rnd = n => Array.from(require('crypto').randomBytes(n), b => b.toString(16).padStart(2, '0')).join('');
 const store = { _m: {}, get(k, d) { return k in this._m ? this._m[k] : d; }, set(k, v) { this._m[k] = v; } };
 const { Signal, phoneRotDeg, browserId, browserLabel } = eval(
@@ -23,7 +23,7 @@ const { Signal, phoneRotDeg, browserId, browserLabel } = eval(
 );
 
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
-const topicUrl = code => `https://ntfy.sh/rplay-${code}`;
+const topicUrl = code => `${settings.ntfy}/rplay-${code}`;
 const post = (code, o) => fetch(topicUrl(code), { method: 'POST', body: JSON.stringify({ from: 'phone', ...o }) })
   .then(r => { if (!r.ok) throw new Error('phone POST ' + r.status); });
 
@@ -126,7 +126,9 @@ function testHelpers() {
 (async () => {
   testHelpers();
   console.log('helpers ok (rot 0-3 and degrees)');
+  const nb = await require('./fake-ntfy').base(); settings.ntfy = nb.url; console.log('ntfy base:', nb.url, nb.real ? '(real network)' : '(local fake-ntfy)');
   const r = await testPollFallback();
+  await nb.close();
   console.log('ntfy poll-fallback OK: code', r.code, 'transport', r.transport, 'chunked offer', r.offerChunks, 'parts; pair posted without WebSocket; bye resumed pair');
   process.exit(0);
 })().catch(e => { console.error('FAIL', e.stack || e.message); process.exit(1); });
