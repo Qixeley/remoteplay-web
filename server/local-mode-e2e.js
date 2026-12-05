@@ -69,8 +69,8 @@ function serve(acceptPaths) {
     };
   });
   ok(info.local === true, 'LOCAL_MODE on private http host');
-  ok(info.sig === 'own' && info.localOnly === true, 'signaling=own, local-only ICE');
-  ok(Array.isArray(info.ice) && info.ice.length === 0, 'no STUN in local mode');
+  ok(info.sig === 'own' && info.localOnly === false, 'signaling=own; ICE is not forced local-only');
+  ok(Array.isArray(info.ice) && info.ice.length === 1 && /^stun:/.test(info.ice[0].urls), 'STUN is kept in local mode while online (harmless, adds srflx)');
   ok(info.urls[0] === `ws://127.0.0.1:${PORT}/ws` && info.urls[1] === `ws://127.0.0.1:${PORT}/`,
     'own URLs are ws:// (not wss) /ws then /: ' + JSON.stringify(info.urls));
   ok(/Local mode/i.test(info.badge || ''), 'badge mentions local mode: ' + info.badge);

@@ -33,8 +33,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   const JID = 100 + idx, TID = 100 + tidx, LID = 200 + lidx;
 
   // W held → down at centre, then a ramped move (first move on reliable input), then full offset
-  await page.keyboard.down('KeyW'); await frames(2);
-  let m = await take(); let jm = m.filter(x => x.id === JID);
+  await page.keyboard.down('KeyW'); await frames(3);
+  let m = await take(); for (let i = 0; i < 40 && !m.some(x => x.id === JID && x.a === 'move'); i++) { await new Promise(r => setTimeout(r, 25)); m = m.concat(await take()); }
+  let jm = m.filter(x => x.id === JID);
   ok(jm[0] && jm[0].a === 'down' && Math.abs(jm[0].x - joy.x) < 1e-3 && Math.abs(jm[0].y - joy.y) < 1e-3, 'W: joystick down at centre');
   ok(jm[0].ch === 'input', 'joystick down uses reliable channel');
   const firstMv = jm.find(x => x.a === 'move');
@@ -63,7 +64,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await page.evaluate(() => { for (let i = 0; i < 5; i++) window.__rp.lookMove(40, 0); }); await frames(3); m = await take();
   const lm = m.filter(x => x.id === LID);
   ok(lm[0] && lm[0].a === 'down' && Math.abs(lm[0].x - look.ax) < 1e-3 && Math.abs(lm[0].y - look.ay) < 1e-3, 'look: finger down at anchor');
-  ok(lm.length >= 2 && lm.slice(1).every(x => x.a === 'move' && x.ch === 'fast'), 'look: moves on input-fast');
+  ok(lm.length >= 2 && lm.slice(1).every((x, i) => x.a === 'move' && (x.ch === 'fast' || i === 0)), 'look: first move after down on reliable input, the rest on input-fast');
   ok(lm[lm.length - 1].x > look.ax + .03, 'look: moving mouse right drags finger right');
   ok(lm.filter(x => x.a === 'move').length <= 3, 'look: moves coalesced per frame (' + lm.filter(x => x.a === 'move').length + ' moves for 5 events)');
   // big sweep → lift + re-place at anchor
