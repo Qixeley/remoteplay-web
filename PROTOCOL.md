@@ -59,11 +59,11 @@ Web → phone:
 * `{t:'quality', preset:'quality'|'balanced'|'performance'|'gaming', fps, bitrate, width}` — bitrate in bit/s, `width` = target **short edge** in pixels (720/1080/1440). Sent on connect and whenever the user changes it.
 * `{t:'blackout', on:true|false}` — dim the phone screen to minimum brightness while streaming continues (session toggle / shortcut Alt+B). Canonical key is `t`. The phone may echo state as `{t:'blackout', on}` or `{type:'blackout', on}`; the web app accepts both and syncs the toggle. Do not confuse with the informational `rot` on `hello`/`stats`.
 * `{t:'audio', on:true|false}` — sent on the `input` channel when the user mutes or unmutes phone sound in the browser (including turning volume up from 0), and also `{t:'audio', on:true}` when a session starts if the user had sound enabled. APK 1.2.0+ replies on `input` with `{t:'audio', type:'audio', on, available}` (`on` is whether capture is actually sending; `available` is false if playback capture could not start — e.g. Microphone permission denied, or the app blocks recording). The site reflects `on` on the speaker button and, when `available===false`, shows "Sound not available (allow Microphone on the phone, or this app blocks recording)". Older apps that ignore or never reply are fine. Independent of LAN `toggle_audio`.
-* `{t:'media', a:'prev'|'playpause'|'next'}` — media keys on the `input` channel (toolbar ⏮ ⏯ ⏭). The phone may also accept `previous`, `play-pause`, `toggle`, `play`, `pause`, and `stop`.
+* `{t:'media', a:'prev'|'playpause'|'next'}` — media keys on the `input` channel (more menu: prev / play-pause / next). The phone may also accept `previous`, `play-pause`, `toggle`, `play`, `pause`, and `stop`.
 * `{t:'clip', text}` — clipboard text from the web → phone.
 * File transfer (optional, either direction): `{t:'file', id, name, size, mime}`, then `{t:'filechunk', id, i, data:<base64, ≤12000 raw bytes>}`…, then `{t:'fileend', id}`.
 
-Gaming profile note: with the default layout, W/A/S/D are **not** sent as `key`; they are converted into touch id 100: `down` at the joystick centre, then a short ramp of `move`s to centre + r·dir (radius 0.11·height by default; 0.09·width when `floating`). Shift = full deflection (otherwise 60 %) unless Shift is itself a mapped tap (GTA 5 sprint). Space/E/F/R/Q (and other mapped taps) hold touch ids at the on-screen button positions, and mouse drag on the look region is touch id 200 (or pointer-lock mouse-look, toggled with the \` key). The **GTA 5** preset in the mapper is a floating left-half joystick plus the on-screen buttons from the official Android overlay. All positions are editable in the ✏️ layout editor and saved in localStorage; the phone just injects the touches.
+Gaming profile note: with the default layout, W/A/S/D are **not** sent as `key`; they are converted into touch id 100: `down` at the joystick centre, then a short ramp of `move`s to centre + r·dir (radius 0.11·height by default; 0.09·width when `floating`). Shift = full deflection (otherwise 60 %) unless Shift is itself a mapped tap (GTA 5 sprint). Space/E/F/R/Q (and other mapped taps) hold touch ids at the on-screen button positions, and mouse drag on the look region is touch id 200 (or pointer-lock mouse-look, toggled with the \` key). The **GTA 5** preset in the mapper is a floating left-half joystick plus the on-screen buttons from the official Android overlay. All positions are editable in the pencil icon layout editor and saved in localStorage; the phone just injects the touches.
 
 ## 5. Direct LAN mode (RemotePhone-style apps, `wss://<ip>:8765`)
 Implemented per https://github.com/dpk404/remote-phone PROTOCOL.md: binary frames (9-byte header: type, ms timestamp, size; 0x00 SPS/PPS, 0x01 key, 0x02 delta, 0x11 PCM), JSON `hello/info/approval/challenge/auth/touch/key/text/scroll/toggle_audio/request_keyframe`, WebCodecs H.264 decode. The browser must trust the phone's self-signed certificate once by opening `https://<ip>:8765` (the UI has a button for it). Single-touch only; no WASD layout/gamepad over this path.
@@ -95,10 +95,10 @@ The release page (`release/index.html`) is a single self-contained file with no 
 The page reads the selected ICE candidate pair via `getStats`: host+host → "Wired/LAN direct", srflx/prflx → "Direct", relay → "Relayed". Settings → "Local only ICE" drops the STUN server.
 
 ### 6d. Root options
-Phone `hello` may include `caps:{root:true, rootOpts:[{id,label,on}]}`. The web app then shows a 🔓 toolbar button with one toggle per option. Expected ids (APK 1.3.0): `screenoff`, `input`, `gamepad`, `audio`, `noprompt`, `autosetup`, `refresh`, `perf`. The web app has friendly fallback labels if `label` is omitted. Older aliases (`injectinput`, `uinputpad`, `nodoze`, `stayon`) still get labels if seen.
+Phone `hello` may include `caps:{root:true, rootOpts:[{id,label,on}]}`. The web app then shows a  toolbar button with one toggle per option. Expected ids (APK 1.3.0): `screenoff`, `input`, `gamepad`, `audio`, `noprompt`, `autosetup`, `refresh`, `perf`. The web app has friendly fallback labels if `label` is omitted. Older aliases (`injectinput`, `uinputpad`, `nodoze`, `stayon`) still get labels if seen.
 * web → phone (`input`): `{t:'root', id, on}`
 * phone → web: `{t:'root', id, on, ok, err?}` — the toggle stays disabled until this arrives; `ok:false` shows `err` and leaves the state off/unchanged.
-* Blackout: if `rootOpts` contains `screenoff`, the ⬛ button / Alt+B sends `{t:'root', id:'screenoff', on}` instead of `{t:'blackout'}`. If no reply within 1.5 s, or `ok:false`, the web app falls back to `{t:'blackout', on}`. Phone-initiated `{t:'blackout', on}` still updates the button.
+* Blackout: if `rootOpts` contains `screenoff`, the blackout button / Alt+B sends `{t:'root', id:'screenoff', on}` instead of `{t:'blackout'}`. If no reply within 1.5 s, or `ok:false`, the web app falls back to `{t:'blackout', on}`. Phone-initiated `{t:'blackout', on}` still updates the button.
 
 
 ### 6e. Site shortcuts (v1.2.2)
@@ -131,8 +131,169 @@ In fullscreen Desktop mode the site calls `navigator.keyboard.lock(['Escape','Ta
 Site shortcuts in Desktop mode are **Ctrl+Alt+key** (not Alt+key): Ctrl+Alt+R rotate, Ctrl+Alt+P PiP, Ctrl+Alt+M sound, Ctrl+Alt+B blackout, Ctrl+Alt+` pointer lock. Alt+letter always goes to the phone.
 
 ### 7d. Site UI while Desktop mode is on
-* The Gaming key-mapper overlay is hidden (and the ✏️ editor is not available).
+* The Gaming key-mapper overlay is hidden (and the pencil icon editor is not available).
 * The local cursor is hidden over the video by default (the phone draws its own); a toolbar option shows the local cursor.
 * `contextmenu` is prevented on the video (right-click goes to the phone).
 * The session uses a landscape layout. A **Fit / Fill / Stretch** toolbar picker (persisted in localStorage; default Fill in Desktop mode, Fit in phone mode) controls how the picture is laid out: Fit = contain (letterbox), Fill = cover (crop edges), Stretch = distort to fill. Fullscreen Desktop mode hides the toolbar (it auto-hides) so the video can go edge to edge; mouse coordinates stay correct in all three modes.
 * All held mouse buttons and keys are released (`up` for each) on `blur`, `visibilitychange` (hidden), and when switching display mode or ending the session.
+
+
+## 7. v1.4.0 additions
+
+All additions are optional for the phone: an older APK that ignores them keeps working.
+
+### 7.1 Touch strokes: `seq`, `ts`, `pts`
+* Every `{t:'touch'}` message now also carries `seq`: a per-`id` counter that is incremented on each `down` of that id and repeated on every `move`/`up` of that stroke. A phone may drop a `move` whose `seq` is lower than the id's current `seq` (a late unordered `input-fast` move that overtakes an `up`+`down` re-centre). A phone may also ignore `seq`.
+* `move` messages carry `ts` (the browser's `performance.now()` in ms) and, when several pointer samples were coalesced into one message, `pts`: an array of up to 16 earlier points `[[x,y],...]`, oldest first, normalized like `x`/`y`. `x`,`y` is always the newest point. The phone may replay `pts` as a smoother path or ignore it.
+* The first `move` after a `down` goes on the reliable `input` channel so it can never overtake its own `down`; later moves use `input-fast`. The final position is always sent before the `up`.
+* Each finger is bound to exactly one control at `down` (camera area, floating or on-screen stick, tap button, plain touch) and is released only by its own `pointerup`/`pointercancel`. Pointer ids: `100+n` stick/tap, `200+n` camera, `300+n` plain touch (n = control index; stable for a held stroke even if the layout is edited).
+* Mouse messages `move`/`rel` also carry `ts` and optional `pts` (`[[x,y],...]` for `move`; `[[dx,dy],...]` for `rel`).
+
+### 7.2 PC input (hid) mode
+* Phone `hello` may include `caps:{hid:true}` (rooted phone). The site then shows the PC input button (Lucide `keyboard`) in the primary bar. `?hid=1` forces the button for testing.
+* Web -> phone (`input`): `{t:'hid', on:true|false}`. Phone -> web: `{t:'hid', on, ok, err, backend}` (and, as an alias, `{t:'input', mode:'hid'|'touch', ok, err, backend}`; the site treats either reply as the answer and the second as a no-op). The site changes mode only on `ok:true`; on `ok:false` it reverts and shows `err`. With no reply it resends once and reverts after about 2 s. `backend:'inject'` shows a "fallback injector" notice.
+* In `hid` mode the site bypasses the key mapper: every key is `{t:'key', a:'down'|'up', down:true|false, repeat, code, key, ctrl, alt, shift, meta}` and the mouse uses the desktop-style messages (`{t:'mouse', a:'move'|'down'|'up'|'wheel', ...}`; `rel:true` deltas under pointer lock, which is requested on the first click). Site shortcuts become Ctrl+Alt+key. All keys, buttons and pointers are released on blur, mode switch, connection drop and disconnect. The choice is remembered per phone in localStorage and re-requested after a reconnect.
+
+### 7.3 Keepalive and reconnect (see the phone protocol section on recovery)
+* Browser -> phone every 2 s: `{t:'ka'}`. Phone -> browser every 2 s: `{t:'ka', ts}`. No `ka` for 6 s: the site shows "Connection stale...", releases everything. After 12 s, or on a data-channel/ICE drop, it shows "Reconnecting...".
+* The signaling connection stays open for the whole session. The phone recovers with an **ICE-restart offer** (same SDP session id in `o=`): the site answers on the existing RTCPeerConnection. After that it sends **fresh offers** on the same code: a new session id makes the site close the dead RTCPeerConnection and answer on a new one. The browser id (`bid` in `pair`) is stable, so the phone accepts the rejoin without the Allow prompt. The site re-sends `pair` (same `bid`) after 8 s and gives up after 30 s.
+* Toggles that expect a reply (audio, blackout/screenoff, root options, display mode, input mode) use the reliable channel, resend once after 1-2 s, then show an error and revert.
+* Phone -> web `touchreset` support: web -> phone `{t:'touchreset'}` (reliable, after releasing every held pointer) from the "Reset touch" menu item or the warning chip. Phone `stats` may carry `touch:'ok'|'recovering'|'dead'`; anything but `ok` shows "Touch recovering..." / "Touch stopped: tap to reset". Older APKs may ignore both.
+
+### 7.3b ICE in local mode (page served by the phone)
+* Local mode (`http://<phone ip>:8765`) uses the phone's own WebSocket for signaling and keeps the default STUN server while the browser is online (harmless, adds server-reflexive candidates). Only `?local=1&nostun=1` (or the Settings "local only" switch) gives host candidates only.
+* The site never filters the phone's candidates: host (including mDNS `.local` names), srflx, prflx, relay and the end-of-candidates marker (`candidate:''` or `null`) all go to `addIceCandidate`. Candidates that arrive before the offer is applied are queued and added right after `setRemoteDescription`. The site's own candidates are trickled as `{type:'ice', candidate}` as soon as they are gathered; if the socket is not open yet they are queued and flushed on open.
+* Chrome hides its LAN address behind an mDNS `.local` name unless the page has media permission, and a phone cannot resolve it. The phone should therefore offer its real tether/Wi-Fi addresses and accept peer-reflexive candidates from the browser's connectivity checks.
+* Diagnostics (more menu): ICE gathering/connection state, every local and remote candidate and the selected pair. An ICE failure (or the data channel closing before the session was up) shows "Connected to phone but video link failed: tap Retry"; Retry re-pairs on the same code.
+
+### 7.4 Quality, codecs and stats
+* `{t:'quality', preset, fps, res, width, mode, latency, wired, maxKbps?, bitrate?}`, following APK PROTOCOL 10.4. `preset` is `'hd'` (1080p60), `'qhd'` (1440p60), `'smooth120'` (1080p120), `'max'` (native), or an older preset name (`quality|balanced|performance|gaming`) when the picker is on Auto/720p. `res`/`width` = target short edge in pixels, 0 = native. `mode` = `'smooth'|'lowlat'` (`latency` `'smooth'|'low'` is kept for older phones). `maxKbps` (and `bitrate` in bit/s for older phones) is sent only when the user picks a bitrate cap (10/20/40/60 Mbps); in Auto it is omitted so the phone's link-aware ceiling applies. `wired` = LAN/USB link.
+* Auto picks 1440p when the link is wired/local, 1080p otherwise.
+* Receiver tuning: low-latency mode sets `jitterBufferTarget` and `playoutDelayHint` to 0; smooth mode uses about 50 ms for video (audio stays 0).
+* Codec preference (`setCodecPreferences` on the answer side): AV1 > H.265 > VP9 > H.264, but a codec ahead of H.264 is used only if `navigator.mediaCapabilities.decodingInfo({type:'webrtc',...})` reports it `powerEfficient` or `smooth`; otherwise H.264 High profile (`64xxxx`, packetization-mode 1) first. The phone must **offer** AV1/VP9/H.265 in its SDP for this to take effect; the site never needs them to be offered. `hello.codecs` is informational.
+* Stats badge: `stats` may include `codec`, `enc` (`'hw'|'sw'`), `w`, `h`, `fps`, `kbps`. The site shows the browser-measured resolution/fps/bitrate/dropped frames (`requestVideoFrameCallback`, `getStats`) and falls back to these fields.
+
+
+---
+
+# Phone contract copied from the Android app (PROTOCOL.md sections 10 and 11, APK 1.5.0)
+
+Authoritative for the phone side; the site follows it. Sections 7.x above describe what the site sends. In 1.4.0 the site does not yet use the launcher/foreground-app messages (`apps`, `launch`, `fg`, `orientation`, `caps.accent`); it accepts and ignores them.
+
+### APK 10. Added in 1.4.2: real keyboard & mouse (uinput), touch seq/ts/pts, stream presets
+
+All additions are backward compatible: a site that sends none of the new fields gets 1.4.1 behaviour.
+
+### 10.1 Real keyboard & mouse ("hid" mode, root only)
+
+* `hello.caps.hid: true` when the phone is rooted. `hello.caps.rootOpts` gains `{id:'hid', label:'Real keyboard & mouse'}` (toggling it via `{t:'root', opt:'hid', on}` is an alias).
+* **Primary toggle:** browser → phone `{t:'hid', on:true|false}`.
+  Reply: `{t:'hid', on, ok, err, backend}`. `backend` is `'uinput'` (virtual USB keyboard "RemotePlay Keyboard" and mouse "RemotePlay Mouse", Logitech VID 0x046d, created with root through Android's `/system/bin/uinput` tool) or `'inject'` (fallback: root `injectInputEvent` with SOURCE_KEYBOARD / SOURCE_MOUSE, used when `/dev/uinput` or the tool is missing or registration fails). `err` is a short reason when `ok:false`, or why uinput was not used when the fallback is active.
+* **Alias:** `{t:'input', mode:'hid'|'touch'}` → `{t:'input', mode, ok, err, backend}`. The phone sends both replies after either request.
+* In hid mode:
+  * Keys: `{t:'key', code, down, ctrl, alt, shift, meta, repeat}`. `code` is `KeyboardEvent.code`, mapped to Linux KEY_* (letters, digits, F1–F24, navigation, numpad, L/R modifiers, punctuation, media, Intl/Lang; Power/Sleep/WakeUp are never sent). The phone presses/releases modifiers to match the flags. Browser repeat downs are ignored (the kernel autorepeats a held key, EV_REP).
+  * Mouse: same messages as desktop mode (§9): `{t:'mouse', a:'move'|'down'|'up'|'wheel', x, y, dx, dy, b, rel}`. `rel:true` deltas → REL_X/Y × mouse sensitivity. Absolute x/y (0–1 of the picture) are converted to relative motion from a tracked cursor; the cursor is slammed to the top-left on enable and whenever a target is on an edge, so drift self-corrects. Pointer acceleration and pointer speed are set neutral while hid mode is on and restored after. Wheel `dy`/`dx` in lines → REL_WHEEL / REL_HWHEEL. Buttons 0/1/2/3/4 → BTN_LEFT/MIDDLE/RIGHT/SIDE/EXTRA.
+  * Touch keeps working alongside. In desktop mode (§9) input still goes to the virtual display.
+* All keys and buttons are released and the devices are destroyed on `{t:'hid', on:false}`, stop, peer loss (heartbeat), bye, helper crash or any error.
+* Stats gain `hid` (`'uinput'|'inject'|null`), `touchBackend` (`'uinput'|'inject'|'a11y'`), `smooth`.
+
+### 10.2 Touchscreen through uinput (root option `input`)
+
+When the root `input` option is on and uinput works, touches go through a virtual multitouch protocol B touchscreen (INPUT_PROP_DIRECT, 10 slots, abs range = panel resolution, bus i2c so Android binds it to the built-in display) instead of `injectInputEvent`. Site ids are mapped to small slots exactly as in 1.4.1. If the device can't be created, root injection is used as before.
+
+### 10.3 Touch `seq`, `ts`, `pts`
+
+* `{t:'touch', a, id, x, y, seq?, ts?, pts?}`.
+* `seq` (integer, per stroke): a `down` starts stroke `seq` for `id`. Later `move`/`up`/`cancel` for that id whose `seq` differs are dropped (late events of an old stroke after a re-anchor). Messages without `seq`, or strokes started without one, are never dropped. A duplicate `down` with the same seq is ignored.
+* `ts` (sender ms, e.g. `performance.now()`): the phone estimates clock offset and jitter and replays moves at the sender's spacing.
+* `pts` (optional, moves only): intermediate points since the previous message, oldest first, as `[[x,y],…]` or `[{x,y},…]` (0–1). At most 32 are used (newest kept); values are clamped; malformed entries are skipped. They are spread evenly in time between the previous message and this one; the message's own x/y is the last point.
+* **Resampler:** touches are replayed on a steady clock (normal: 240 Hz, delay 8–16 ms adapted to the measured jitter; low: 120 Hz, 12–20 ms; off: passthrough). Linear interpolation only (no prediction, so no overshoot), and the stroke ends exactly at the `up` position. Works on root, uinput and accessibility paths. Choose with `{t:'quality', touchSmooth:'off'|'low'|'normal'}`; `mode:'lowlat'` halves the delay.
+* Watchdog: if no input message arrives for 2 s while the peer is gone, every held finger, key and button is released.
+
+### 10.4 Stream quality
+
+`{t:'quality', …}` still accepts `preset`, `res`, `width`, `bitrate`, `fps`, `codec`. New:
+
+| preset | resolution (short side) | fps | target bitrate |
+|---|---|---|---|
+| `hd` | 1080 | 60 | 12 Mbps |
+| `qhd` | 1440 | 60 | 20 Mbps |
+| `smooth120` | 1080 | 120 | 16 Mbps |
+| `max` | native (e.g. 1440 of 3120×1440) | 60 | 30 Mbps |
+
+The old `quality`/`balanced`/`performance`/`gaming` still work. Generic fields (all optional, combinable with a preset, applied after it):
+
+* `width` or `height`: target short side in px (`res` wins if also present). `0`/`'native'` = native.
+* `fps`: 15–120 (90 and 120 allowed; the panel/encoder may deliver less).
+* `maxKbps`: bitrate ceiling. Without it the ceiling follows the link: USB tether 50 Mbps, Wi-Fi LAN 30, phone hotspot 20, internet 15 (8 on cellular), TURN relay 8; never below the preset target except on relay/cellular.
+* `mode`: `'smooth'` (default) or `'lowlat'` (20% lower ceiling, half the touch delay, framerate kept over resolution).
+* `touchSmooth`: see 10.3.
+
+Codecs: the phone offers H.264 (High profile, hardware) first, then H.265/AV1/VP9 only if this phone has a hardware encoder for them, then VP8. `codec:'H265'|'AV1'|'VP9'|'VP8'` puts that one first. The browser's answer order picks the codec. Degradation: games, `lowlat` or ≥90 fps keep framerate (drop resolution/bitrate first); desktop mode is balanced. Keyframes come on PLI/FIR plus a long periodic interval. Static screens repeat the last frame at a low rate (screencast mode), and the capture watchdog waits 15 s before nudging.
+
+Stats gain `enc` (encoder implementation, e.g. `MediaCodec`/`c2.exynos.h264.encoder`), `hwEnc`, `kbps`, `maxKbps`, `link` (`lan`/`stun`/`relay`), `linkIface` (`usb`/`wifi`/`hotspot`/`cell`), alongside `codec`, `w`, `h`, `fps`.
+
+### 10.5 Touch recovery (added to 1.4.2)
+
+* Stats gain `touch`: `'ok'` | `'recovering'` | `'dead'`.
+  * `ok`: the Touch control (accessibility) service is bound and responsive, or touches go through root and the service isn't needed.
+  * `recovering`: the phone just reset a stuck gesture, or is rebinding the service with root.
+  * `dead`: the service isn't running and can't be restarted from the phone (no root, or 3 rebinds failed). The phone shows a notification that opens Accessibility settings.
+* Browser → phone `{t:'touchreset'}` cancels every stroke and pointer on all paths: the touch gate and resampler, the accessibility gesture planner (held strokes are lifted in place), root-injected pointers (helper `tr`, ACTION_CANCEL) and uinput touchscreen slots. If the service is dead and the phone is rooted, it is rebound.
+  * Reply: `{t:'touchreset', ok, touch, err?}`.
+  * While a root rebind is running, a first reply with `touch:'recovering'` is sent, and a second one when it finishes (up to ~5 s).
+* Automatic handling:
+  * **Cancelled gesture:** the held fingers are restarted in one fresh gesture, as in 1.4.1. If that restart is cancelled or rejected again, or no dispatch callback arrives for 1 s while fingers are held, the planner is reset. The next `move` of a finger that was held then starts a fresh stroke, so the site doesn't have to send a new `down`.
+  * **Health check every 2 s:** checks that the service is bound, not destroyed, its touch thread answers, and `getServiceInfo()` still works. With root, a dead service is rebound by removing our entry from `enabled_accessibility_services` and adding it back (other services are kept), setting `accessibility_enabled 1`, and waiting up to 5 s for it to reconnect. This happens at most every 10 s, 3 times.
+* Touch state is reset at every session start and every browser (re)connect.
+
+**User steps against Samsung sleeping apps:**
+1. In RemotePlay, tap "Battery: unrestricted" in the setup list, which asks to ignore battery optimization.
+2. Settings → Battery → Background usage limits → Never sleeping apps → add RemotePlay.
+3. App info → RemotePlay → Battery → Unrestricted.
+
+### APK 11. Added in 1.5.0: launcher, foreground app, trusted browsers, customization
+
+All additions are backward compatible. `hello.caps` gains `apps:true`, `launch:true`, `fg:true`, `accent:'#RRGGBB'` (the phone's accent color, so the site can theme itself) and `orientation:'auto'|'landscape'|'portrait'`.
+
+### 11.1 Game launcher
+* `{t:'apps', icons?:true, games?:false}` → one or more `{t:'apps', list:[{pkg, label, icon, game}], page, pages, done, total}`.
+  * `icon` is a ~48 px PNG, base64 without the `data:` prefix. It is omitted when `icons:false` or the icon can't be rendered.
+  * `game` is true for `ApplicationInfo.CATEGORY_GAME` (or the legacy isGame flag). Games come first, then alphabetical order.
+  * The list is split into pages of ≤60 KB so data-channel messages stay small. Concatenate pages until `done:true`. A site that reads only the first message still gets a valid list.
+  * `games:true` returns only games.
+* `{t:'launch', pkg}` → `{t:'launch', pkg, ok, err?}`. Starts the app's launcher activity. With root it also uses `am start`, because Android may block background activity starts silently.
+
+### 11.2 Foreground app and per-app profiles
+* Phone → browser `{t:'fg', pkg, label, game, profile}` whenever the foreground app changes. The source is the accessibility service's window events, or a root `dumpsys` poll every 2 s when that service is off. System UI, keyboards, permission dialogs and RemotePlay itself are ignored. Stats also carry `fg`.
+* **Per-app profiles:**
+  * A `{t:'quality', …}` received while an app is in front is remembered for that app. Send `remember:false` to skip that.
+  * Toggling the root `perf` option is also remembered per app.
+  * When that app comes to the front again, its quality is re-applied: a `{t:'quality', applied, profile:pkg}` message is sent, and perf is switched to match. "Forget per-app settings" is in phone Settings.
+
+### 11.3 Trusted browsers
+* "Allow & remember" on the phone's Allow prompt (dialog and notification) stores the browser id hashed, together with its label and time.
+* Remembered browsers connect without a prompt.
+* Settings → Security lists them, each with Revoke, plus "Forget all" and an **Always ask** switch, which ignores remembered browsers.
+
+### 11.4 Quick Settings tile, notification, auto-start
+* **Quick Settings tile "RemotePlay":** tap to start sharing (it opens the capture prompt) or to stop.
+* **Session notification actions:** Stop, Blackout ("Turn screen back on" while blackout is up) and Copy code.
+* **Optional "Start when USB tethering turns on":**
+  * Android only delivers tether broadcasts to running apps. So this works while the RemotePlay process is alive: the app was opened, or the Touch control service is on, which keeps the process running.
+  * It opens RemotePlay to start sharing, plus a tap-to-start notification in case Android blocks the start.
+  * The capture consent prompt still appears unless the root "skip consent prompt" option is on.
+
+### 11.5 Settings / customization
+Phone Settings now has:
+* Default quality preset, plus quick 1080p60 / 1440p60 / 1080p120 / Native60.
+* Touch smoothing: off / low / normal.
+* Orientation while sharing: auto, landscape or portrait. It uses an accessibility overlay that requests the orientation.
+  * Browser → phone `{t:'orientation', mode}` → `{t:'orientation', mode, ok, err?}`.
+* Accent color, sent as `hello.caps.accent`.
+* Mouse sensitivity (0.25–4×, for relative mouse in hid mode).
+* Show touches (root: Android's tap dots; undone on stop).
+* USB-tether auto-start.
+
+### 11.6 Stats extras
+`battery` (%), `charging`, `tempC` (already present) and new `linkType`: `'usb'|'wifi'|'hotspot'|'cell'|'other'`. It comes from the selected ICE candidate's interface, falling back to the active network's transport.

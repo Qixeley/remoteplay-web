@@ -1,23 +1,47 @@
 'use strict';
 /* RemotePlay web client. See ../PROTOCOL.md for the wire contract. */
 /* ---- Release constants (edit here) ---- */
-const APP_VERSION = '1.3.3';
-const APK_URL = 'https://gofile.io/d/OvmY7NU0'; // APK 1.4.0
+const APP_VERSION = '1.4.0';
+const APK_URL = 'https://gofile.io/d/XI5P7zM3'; // APK 1.5.0
 const WAIT_PHONE_MS = 60000, WAIT_APPROVE_MS = 35000, WAIT_MEDIA_MS = 25000;
 const $ = id => document.getElementById(id);
 const dbg = (...a) => { if (/[?&]debug\b/.test(location.search)) console.log('[RemotePlay]', ...a); };
+const T = () => +performance.now().toFixed(1);
+
+/* ---- Diagnostics: a failure in one handler never takes the session down; the log is in the "more" menu ---- */
+const DIAG = { log: [], max: 100 };
+function diag(kind, msg) {
+  const t = new Date().toISOString().slice(11, 23);
+  DIAG.log.push(t + ' ' + kind + ' ' + String(msg == null ? '' : msg).replace(/\s+/g, ' ').slice(0, 300));
+  if (DIAG.log.length > DIAG.max) DIAG.log.shift();
+  const el = document.getElementById('diagText'); if (el && el.offsetParent !== null) el.value = diagReport();
+}
+const guard = (name, fn) => { try { return fn(); } catch (e) { diag('err:' + name, (e && (e.stack || e.message)) || e); } };
+window.addEventListener('error', e => diag('error', (e.message || 'error') + (e.filename ? ' @' + String(e.filename).split('/').pop() + ':' + e.lineno : '')));
+window.addEventListener('unhandledrejection', e => { diag('reject', (e.reason && (e.reason.stack || e.reason.message)) || e.reason); e.preventDefault(); });
+
+/* ---- Icons: Lucide (ISC) inlined in icons-data.js (RP_ICONS); a same-named file in user-icons/ overrides at build time ---- */
+function iconHTML(name) {
+  const i = typeof RP_ICONS !== 'undefined' && RP_ICONS[name]; if (!i) return '';
+  return i.kind === 'png' ? '<span class="pngico" style="-webkit-mask-image:url(' + i.src + ');mask-image:url(' + i.src + ')"></span>' : i.svg;
+}
+function setIcon(el, name) { if (!el) return; el.dataset.icon = name; el.innerHTML = iconHTML(name); }
+function btnIcon(id, name) { const b = document.getElementById(id); if (b) setIcon(b.querySelector('.ico'), name); }
+const hydrateIcons = root => (root || document).querySelectorAll('[data-icon]').forEach(el => { if (!el.firstChild) el.innerHTML = iconHTML(el.dataset.icon); });
+hydrateIcons();
 const store = {
   get(k, d) { try { const v = localStorage.getItem('rp.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('rp.' + k, JSON.stringify(v)); } catch {} },
 };
 const params = new URLSearchParams(location.search);
-const settings = Object.assign({ sig: 'ntfy', ntfy: 'https://ntfy.sh', ws: '', stun: 'stun:stun.l.google.com:19302', turn: '', tu: '', tc: '', codec: 'h264', localOnly: false }, store.get('settings', {}));
+const settings = Object.assign({ sig: 'ntfy', ntfy: 'https://ntfy.sh', ws: '', stun: 'stun:stun.l.google.com:19302', turn: '', tu: '', tc: '', codec: 'auto', localOnly: false }, store.get('settings', {}));
 /* Local/offline mode: page served from the phone itself (private IP, .local, localhost) or ?local=1 (?local=0 forces it off).
    → own WebSocket signaling on this origin, no STUN, no ntfy. Not persisted, so a later hosted visit is unaffected. */
 const isPrivateHost = h => /^(localhost|\[?::1\]?)$/i.test(h) || /\.local$/i.test(h) || /^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
 const LOCAL_MODE = location.protocol !== 'file:' && params.get('local') !== '0' && (params.get('local') === '1' || isPrivateHost(location.hostname));
 const FORCE_DESKTOP = params.get('desktop') === '1';
-if (LOCAL_MODE) { settings.sig = 'own'; settings.localOnly = true; if (!params.get('ws')) settings.ws = ''; }
+const FORCE_HID = params.get('hid') === '1';
+if (LOCAL_MODE) { settings.sig = 'own'; settings.localOnly = false; if (!params.get('ws')) settings.ws = ''; }
 if (params.get('sig')) settings.sig = params.get('sig');
 if (params.get('ws')) { settings.ws = params.get('ws'); settings.sig = 'own'; }
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -166,6 +190,8 @@ const S = {
   mouseBtns: new Set(), lastMouse: { x: 0.5, y: 0.5 }, pendingMouse: null, pendingRel: null,
   fitPref: ['fit', 'fill', 'stretch'].includes(store.get('fit', null)) ? store.get('fit') : null,
   deskReq: null,
+  hidCap: FORCE_HID, hid: false, hidWant: false, acks: new Map(), badge: !!store.get('badge', false),
+  lastKa: 0, kaSeen: false, stale: false, reconn: null, up: false, rtcSess: null, lastTickAt: 0, lastSlow: 0, pendingMousePts: null,
 };
 const video = $('video'), dcanvas = $('dcanvas');
 const surface = () => (S.mode === 'lan' ? dcanvas : video);
@@ -188,9 +214,13 @@ function nativeSize() {
 /* Visible picture box: #surf is sized for Fit/Fill/Stretch, so its (possibly clipped) rect is the video picture. */
 function pictureRect() { return contentRect(); }
 /* Visual (axis-aligned) rect of the rotated picture on screen. */
+let rectCache = null;
 function contentRect() {
+  if (rectCache) return rectCache;
   const el = $('surf') || surface();
-  return el.getBoundingClientRect();
+  rectCache = el.getBoundingClientRect(); // cached ~30 ms: pointer handlers never force layout per event
+  setTimeout(() => { rectCache = null; }, 30);
+  return rectCache;
 }
 /* Map a visual point in the AABB (0..1) back to phone/video-normalized x,y. CSS rotate() is clockwise. */
 function visToPhone(vx, vy) {
@@ -236,6 +266,7 @@ function effectiveFit() { return S.fitPref || (S.desktop ? 'fill' : 'fit'); }
 function applyRotation() {
   const surf = $('surf');
   if (!surf) return;
+  rectCache = null;
   if (![0, 90, 180, 270].includes(+S.rot)) S.rot = 0;
   const { vw, vh } = nativeSize();
   const rot = effectiveRot();
@@ -260,7 +291,8 @@ function applyRotation() {
   surf.style.top = ((sh - boxH) / 2) + 'px';
   surf.style.margin = '0';
   const btn = $('bRot');
-  if (btn) { btn.textContent = '↻ ' + rot + '°'; btn.title = 'Rotate view (' + shortcutHint() + 'R) — ' + rot + '° clockwise (orientation ' + (S.orient || 'auto') + ' + manual). Does not change the stream.'; }
+  if (btn) { const rv = $('rotVal'); if (rv) rv.textContent = rot + '°'; btn.title = 'Rotate view (' + shortcutHint() + 'R) — ' + rot + '° clockwise (orientation ' + (S.orient || 'auto') + ' + manual). Does not change the stream.'; }
+  rectCache = null;
   positionLayer();
   if (S.pipWin && !S.pipWin.closed) sizePipWindow();
 }
@@ -325,11 +357,11 @@ function setBlackout(on, opts) {
   if (btn) {
     btn.classList.toggle('on', S.blackout);
     btn.title = S.blackout ? 'Phone screen is blacked out — click or press ' + shortcutHint() + 'B to restore' : 'Blackout phone screen (' + shortcutHint() + 'B)';
-    btn.textContent = S.blackout ? '☀️' : '⬛';
+    btnIcon('bBlack', S.blackout ? 'blackout-off' : 'blackout-on');
   }
   if (!(opts && opts.fromPhone)) {
     if (hasRoot('screenoff')) rootSet('screenoff', S.blackout, true); else
-    sendInput({ t: 'blackout', on: S.blackout });
+    ackedSend('blackout', { t: 'blackout', on: S.blackout }, { ms: 1500, onFail: () => { toast('The phone did not confirm blackout (tried twice)', 4000); setBlackoutUi(!S.blackout); } });
     toast(S.blackout ? 'Phone screen dimmed' : 'Phone screen restored');
   }
 }
@@ -360,27 +392,28 @@ function renderRoot() {
 }
 function rootSet(id, on, fromBlackout) {
   const o = S.rootOpts.find(x => x.id === id); if (!o) return;
-  o.pending = true; renderRoot(); sendInput({ t: 'root', id, on: !!on });
-  clearTimeout(o.tm); o.tm = setTimeout(() => {
+  o.pending = true; renderRoot();
+  ackedSend('root:' + id, { t: 'root', id, on: !!on }, { ms: 1500, onFail: () => {
     if (!o.pending) return; o.pending = false; renderRoot();
-    if (id === 'screenoff') { sendInput({ t: 'blackout', on: !!on }); setBlackoutUi(!!on); } else toast('No reply from the phone for "' + o.label + '"');
-  }, 1500);
+    if (id === 'screenoff') { sendInput({ t: 'blackout', on: !!on }); setBlackoutUi(!!on); } else toast('No reply from the phone for "' + o.label + '" (tried twice)', 4000);
+  } });
 }
-function rootSync(id, on) { const o = S.rootOpts.find(x => x.id === id); if (o) { o.on = on; o.pending = false; clearTimeout(o.tm); renderRoot(); } }
+function rootSync(id, on) { const o = S.rootOpts.find(x => x.id === id); if (o) { o.on = on; o.pending = false; ackDone('root:' + id); renderRoot(); } }
 function onRootReply(m) {
   const o = S.rootOpts.find(x => x.id === m.id); if (!o) return;
-  clearTimeout(o.tm); o.pending = false;
+  ackDone('root:' + m.id); o.pending = false;
   if (m.ok === false) {
     toast('Root: ' + (o.label) + ' failed' + (m.err ? ' — ' + m.err : ''), 4000);
     if (m.id === 'screenoff') { sendInput({ t: 'blackout', on: !!m.on }); setBlackoutUi(!!m.on); } // fallback to the normal blackout
   } else { o.on = m.on != null ? !!m.on : o.on; if (m.id === 'screenoff') setBlackoutUi(o.on); }
   renderRoot();
 }
-function setBlackoutUi(on) { S.blackout = !!on; const btn = $('bBlack'); btn.classList.toggle('on', S.blackout); btn.textContent = S.blackout ? '☀️' : '⬛'; }
+function setBlackoutUi(on) { S.blackout = !!on; const btn = $('bBlack'); btn.classList.toggle('on', S.blackout); btnIcon('bBlack', S.blackout ? 'blackout-off' : 'blackout-on'); }
 function toggleBlackout() { setBlackout(!S.blackout); }
 
 /* ---------------- Desktop mode (DeX / Android desktop virtual display) ---------------- */
-const shortcutHint = () => S.desktop ? 'Ctrl+Alt+' : 'Alt+';
+function pcMode() { return !!(S.desktop || S.hid); } // keyboard + mouse go through as a real PC would send them
+const shortcutHint = () => pcMode() ? 'Ctrl+Alt+' : 'Alt+';
 function refreshShortcutTitles() {
   const a = shortcutHint();
   const set = (id, t) => { const el = $(id); if (el) el.title = t; };
@@ -388,6 +421,7 @@ function refreshShortcutTitles() {
   set('bLock', 'Pointer-lock camera (' + a + '`)');
   set('bPip', 'Pop out picture-in-picture (' + a + 'P)');
   set('bBlack', S.blackout ? 'Phone screen is blacked out — click or press ' + a + 'B to restore' : 'Blackout phone screen (' + a + 'B)');
+  document.querySelectorAll('kbd[data-k]').forEach(k => { k.textContent = a + k.dataset.k; });
 }
 function showDesktopBtn() {
   const b = $('bDesk');
@@ -466,19 +500,17 @@ function requestDesktop(on, opts) {
     ? ((opts && opts.size) || (opts && opts.fromScreen ? desktopSize(screen.width, screen.height, window.devicePixelRatio || 1) : targetDesktopSize()))
     : { w: 1920, h: 1080 };
   if (on) S.deskReq = { w: sz.w, h: sz.h };
-  sendInput({ t: 'display', mode: S.desktopWant ? 'desktop' : 'phone', w: sz.w, h: sz.h });
-  clearTimeout(S.deskT);
-  S.deskT = setTimeout(() => {
+  ackedSend('display', { t: 'display', mode: S.desktopWant ? 'desktop' : 'phone', w: sz.w, h: sz.h }, { ms: 2000, onFail: () => {
     if (!S.desktopPending) return;
     S.desktopPending = false;
     if (b) b.disabled = false;
     S.desktopWant = S.desktop;
     if (b) b.classList.toggle('on', S.desktop);
-    toast('No reply from the phone for display mode');
-  }, 2000);
+    toast('No reply from the phone for display mode (tried twice)', 4000);
+  } });
 }
 function onDisplayReply(m) {
-  clearTimeout(S.deskT); S.desktopPending = false;
+  ackDone('display'); S.desktopPending = false;
   const b = $('bDesk'); if (b) b.disabled = false;
   if (m.ok === false) toast(m.err ? String(m.err) : 'Desktop mode failed', 4000);
   if (m.w > 0 && m.h > 0) { S.vw = +m.w; S.vh = +m.h; }
@@ -520,8 +552,11 @@ function refreshDesktopUi() {
   }
   const b = $('bDesk');
   if (b) { b.classList.toggle('on', !!S.desktopWant); b.hidden = !(S.desktopCap || FORCE_DESKTOP); }
-  const ed = $('bEdit'); if (ed) ed.hidden = !!S.desktop;
+  const ed = $('bEdit'); if (ed) ed.hidden = !!(S.desktop || S.hid);
   if (S.desktop && $('mapper')) $('mapper').hidden = true;
+  if (b) btnIcon('bDesk', S.desktop ? 'phone' : 'desktop');
+  btnIcon('bCursor', S.showCursor ? 'cursor-hide' : 'cursor-show');
+  if (stage) stage.classList.toggle('hid', !!S.hid);
   showDesktopBtn();
   syncFitUI();
   refreshShortcutTitles();
@@ -543,9 +578,52 @@ async function syncKeyboardLock() {
   const k = navigator.keyboard;
   if (!k) return;
   try {
-    if (S.desktop && isFs() && k.lock) await k.lock(['Escape', 'Tab', 'MetaLeft', 'MetaRight', 'AltLeft', 'AltRight', 'ControlLeft', 'ControlRight']);
+    if (pcMode() && isFs() && k.lock) await k.lock(['Escape', 'Tab', 'MetaLeft', 'MetaRight', 'AltLeft', 'AltRight', 'ControlLeft', 'ControlRight']);
     else if (k.unlock) k.unlock();
   } catch {}
+}
+
+/* ---------------- PC input (hid): keyboard + mouse act like a real external keyboard and mouse on the phone ---------------- */
+const hidKey = () => 'hid:' + (currentDeviceKey() || 'x');
+function showHidBtn() { const b = $('bHid'); if (b) b.hidden = !(S.hidCap || FORCE_HID); }
+function setHidCaps(caps) {
+  S.hidCap = !!(caps && caps.hid) || FORCE_HID; showHidBtn();
+  if (!S.hidCap && (S.hid || S.hidWant)) applyHid(false, true);
+  else if (S.hidCap && !S.hid && !S.hidWant && store.get(hidKey(), false)) requestHid(true);
+}
+function toggleHid() { if (!(S.hidCap || FORCE_HID)) return; requestHid(!S.hidWant); }
+function requestHid(on) {
+  S.hidWant = !!on;
+  const b = $('bHid'); if (b) { b.classList.toggle('on', S.hidWant); b.disabled = true; }
+  ackedSend('input', { t: 'hid', on: !!on }, { ms: 1000, onFail: () => {
+    S.hidWant = S.hid; syncHidUi(); toast('No reply from the phone for PC input (tried twice)', 4000);
+  } });
+}
+/* The phone answers a {t:'hid',on} request with {t:'hid',on,ok,err,backend} and also with the alias {t:'input',mode,ok,err,backend};
+   either one settles the request, the second is a no-op. */
+function onInputReply(m) {
+  const on = m.t === 'hid' ? !!m.on : m.mode === 'hid';
+  const pending = ackDone('input');
+  if (m.backend) S.hidBackend = m.backend;
+  if (m.ok === false) { if (pending || S.hidWant !== S.hid) { S.hidWant = S.hid; syncHidUi(); toast(m.err ? String(m.err) : 'PC input failed', 4000); } return; }
+  if (on === S.hid) { S.hidWant = S.hid; syncHidUi(); return; }
+  applyHid(on);
+  if (on && m.backend === 'inject') toast('PC input is using the fallback injector' + (m.err ? ': ' + m.err : ''), 4000);
+}
+function applyHid(on, silent) {
+  on = !!on; const prev = S.hid;
+  if (prev !== on) releaseAll();
+  S.hid = on; S.hidWant = on;
+  if (!silent) store.set(hidKey(), on);
+  if (on && S.edit) toggleEdit();
+  if (!on && S.lock && !S.desktop && document.pointerLockElement) document.exitPointerLock();
+  syncHidUi();
+  renderLayout(); syncKeyboardLock(); refreshShortcutTitles();
+  if (!silent && prev !== on) toast(on ? 'PC input on: click the picture to capture the mouse (Esc releases)' : 'Touch input', 3000);
+}
+function syncHidUi() {
+  const b = $('bHid'); if (b) { b.disabled = false; b.classList.toggle('on', !!S.hidWant); }
+  refreshDesktopUi();
 }
 
 /* ---------------- Sending input ---------------- */
@@ -557,12 +635,48 @@ function sendInput(o, opts) {
   }
   else if (S.mode === 'lan' && S.lan) S.lan.sendInput(o);
 }
-const touch = (a, x, y, id = 0, reliable = false) => sendInput({ t: 'touch', a, x: +x.toFixed(4), y: +y.toFixed(4), id }, reliable ? { reliable: true } : undefined);
+/* Every touch message carries `seq` (counts the downs of that id) so the phone can drop a stale unordered move that
+   arrives after an up/down re-centre; moves also carry `ts` (ms, performance.now) and optionally `pts` (the intermediate
+   coalesced points since the previous message). The first move after a down goes on the reliable channel so it can
+   never overtake its own down. */
+const touchSeq = new Map(), touchFresh = new Set();
+function touch(a, x, y, id = 0, reliable = false, extra = null) {
+  x = clamp(+x || 0); y = clamp(+y || 0);
+  let seq = touchSeq.get(id) || 0;
+  if (a === 'down') { seq++; touchSeq.set(id, seq); touchFresh.add(id); }
+  const m = { t: 'touch', a, x: +x.toFixed(4), y: +y.toFixed(4), id, seq };
+  let rel = !!reliable;
+  if (a === 'move') {
+    m.ts = extra && extra.ts != null ? extra.ts : T();
+    if (extra && extra.pts && extra.pts.length) m.pts = extra.pts;
+    if (touchFresh.has(id)) { rel = true; touchFresh.delete(id); }
+  } else if (a !== 'down') touchFresh.delete(id);
+  sendInput(m, rel ? { reliable: true } : undefined);
+}
+/* Toggle messages that expect a reply: sent on the reliable channel, resent once if nothing comes back, then onFail. */
+function ackedSend(key, msg, o = {}) {
+  ackDone(key);
+  const rec = { key, tries: 0 };
+  const attempt = () => {
+    rec.tries++;
+    sendInput(msg, { reliable: true });
+    rec.t = setTimeout(() => {
+      if (S.acks.get(key) !== rec) return;
+      if (rec.tries < 2) { diag('retry', key); attempt(); return; }
+      S.acks.delete(key); diag('noack', key);
+      if (o.onFail) o.onFail('no reply');
+    }, o.ms || 1500);
+  };
+  S.acks.set(key, rec); attempt();
+}
+function ackDone(key) { const r = S.acks.get(key); if (r) { clearTimeout(r.t); S.acks.delete(key); } return !!r; }
 const keyMsg = (a, code, key) => sendInput({ t: 'key', a, code, key });
 
 /* ---------------- Signaling ---------------- */
 function iceServers() {
-  if (LOCAL_MODE || settings.localOnly) return []; // host candidates only: LAN / USB tether / hotspot
+  // Local mode keeps STUN (harmless, adds srflx) while the browser is online; only ?local=1&nostun=1 or the Settings
+  // "local only" switch gives host candidates only. The phone's candidates are never filtered (see the ice handler).
+  if (settings.localOnly || (LOCAL_MODE && params.get('nostun') === '1') || (LOCAL_MODE && navigator.onLine === false)) return [];
   const s = [{ urls: settings.stun || 'stun:stun.l.google.com:19302' }];
   if (settings.turn) s.push({ urls: settings.turn, username: settings.tu, credential: settings.tc });
   return s;
@@ -692,6 +806,13 @@ class Signal {
       } else this.onmsg({ type: 'offer', sdp: m.sdp });
     } else if (m.type === 'ice' && m.candidate) this.onmsg({ type: 'ice', candidate: m.candidate });
   }
+  /* Ask the phone to (re)offer: used when a session dropped and no recovery offer came. Same bid = rejoin without Allow. */
+  repair() {
+    if (this.closed) return;
+    if (settings.sig === 'own') { if (!this.ws || this.ws.readyState > 1) this.openOwn(); else this.send({ type: 'pair', code: this.code, role: 'web', bid: browserId(), ua: browserLabel() }); return; }
+    this.gotPeer = false; clearInterval(this.helloT); this.hello();
+    this.helloT = setInterval(() => { if (!this.closed && !this.gotPeer) this.hello(); }, 4000);
+  }
   hello() { this.pub({ type: 'pair', role: 'web', bid: browserId(), ua: browserLabel() }); }
   // ntfy limits a message to 4096 bytes, so long SDP strings are split into chunks {cid,i,n,sdp:<part>} (see PROTOCOL.md)
   pub(o) {
@@ -736,6 +857,7 @@ class Signal {
     this.ws.onopen = () => {
       this.ownOpened = true;
       this.send({ type: 'pair', code: this.code, role: 'web', bid: browserId(), ua: browserLabel() });
+      for (const q of (this.outq || []).splice(0)) this.ws.send(JSON.stringify(q));
       this.onstate('open');
     };
     this.ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } this.onmsg(m); };
@@ -748,7 +870,11 @@ class Signal {
   }
   send(m) {
 
-    if (settings.sig === 'own') { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); return; }
+    if (settings.sig === 'own') {
+      if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(m));
+      else if (m.type !== 'pair') { (this.outq = this.outq || []).push(m); if (this.outq.length > 300) this.outq.shift(); } // trickled ICE etc. wait for the socket
+      return;
+    }
     if (m.type === 'answer' || m.type === 'ice') this.pub(m);
   }
   close() {
@@ -763,93 +889,216 @@ class Signal {
 
 /* ---------------- WebRTC session ---------------- */
 function caps() { const r = RTCRtpReceiver.getCapabilities('video'); return r ? r.codecs : []; }
-function preferCodecs(tr) {
-  const all = caps(); const rank = c => {
-    const m = c.mimeType.toLowerCase();
-    if (settings.codec === 'auto') return m.includes('av1') ? 0 : m.includes('h265') || m.includes('hevc') ? 1 : m.includes('h264') ? 2 : 3;
-    return m.includes('h264') ? 0 : 3;
+/* ---- Codec preference on the answer side ----
+   Auto: AV1 > H.265 > VP9 > H.264, a better codec only when the browser reports it decodes it power-efficiently/smoothly
+   (navigator.mediaCapabilities.decodingInfo, type 'webrtc'); otherwise H.264, High profile first. 'h264' setting: H.264 only. */
+const CODEC_ORDER = ['video/av1', 'video/h265', 'video/vp9', 'video/h264'];
+function h264Rank(c) {
+  const f = (c.sdpFmtpLine || '').toLowerCase(), m = /profile-level-id=([0-9a-f]{6})/.exec(f), prof = m ? m[1].slice(0, 2) : '';
+  return (prof === '64' ? 0 : prof === '4d' ? 1 : prof === '42' ? 2 : 3) * 2 + (/packetization-mode=1/.test(f) ? 0 : 1);
+}
+function rankCodecs(codecs, hw, mode) {
+  const mime = c => String(c.mimeType || '').toLowerCase();
+  const score = c => {
+    const m = mime(c), i = CODEC_ORDER.indexOf(m);
+    if (/rtx|red$|ulpfec|flexfec/.test(m)) return 100;
+    if (mode === 'h264') return m === 'video/h264' ? 0 : 50;
+    if (i >= 0 && m !== 'video/h264' && hw && hw[m]) return i;
+    if (m === 'video/h264') return 10;
+    return 20 + (i < 0 ? 5 : i);
   };
-  const sorted = all.slice().sort((a, b) => rank(a) - rank(b));
-  try { tr.setCodecPreferences(sorted); } catch (e) { dbg('setCodecPreferences', e); }
+  return codecs.map((c, i) => [c, i]).sort((a, b) => (score(a[0]) - score(b[0])) || (mime(a[0]) === 'video/h264' ? h264Rank(a[0]) - h264Rank(b[0]) : 0) || (a[1] - b[1])).map(x => x[0]);
+}
+async function hwDecodable(mimes, w, h) {
+  const out = {}, mc = navigator.mediaCapabilities; if (!mc || !mc.decodingInfo) return out;
+  await Promise.all(mimes.map(async m => {
+    try { const r = await mc.decodingInfo({ type: 'webrtc', video: { contentType: m, width: w || 1920, height: h || 1080, bitrate: 20e6, framerate: 60 } }); out[m.toLowerCase()] = !!(r && r.supported && (r.powerEfficient || r.smooth)); }
+    catch { out[m.toLowerCase()] = false; }
+  }));
+  return out;
+}
+async function preferCodecs(tr) {
+  const all = caps(), mode = settings.codec === 'h264' ? 'h264' : 'auto';
+  const better = [...new Set(all.map(c => c.mimeType).filter(m => /^video\/(av1|h265|vp9)$/i.test(m)))];
+  const hw = mode === 'auto' ? await hwDecodable(better, S.vw || 1920, S.vh || 1080) : {};
+  S.codecHw = hw;
+  try { tr.setCodecPreferences(rankCodecs(all, hw, mode)); } catch (e) { dbg('setCodecPreferences', e); }
+}
+const RECONNECT_MS = 30000, STALE_MS = 6000;
+function showReconn(t) { const el = $('reconn'); if (!el) return; $('reconnText').textContent = t; el.hidden = false; }
+function endReconn() {
+  const r = S.reconn; if (r) { clearTimeout(r.timer); clearTimeout(r.nudge); }
+  S.reconn = null; S.stale = false; const el = $('reconn'); if (el) el.hidden = true;
+}
+/* The connection dropped while a session was up: let go of every key/finger/button, show Reconnecting…, and wait for the
+   phone's recovery (ICE restart or a fresh offer on the same code; the same browser id rejoins without Allow). */
+function onDrop(reason) {
+  if (S.mode !== 'rtc' || !S.up || S.reconn) return;
+  diag('drop', reason); releaseAll();
+  S.reconn = { t0: performance.now(), reason };
+  showReconn('Reconnecting…');
+  S.reconn.nudge = setTimeout(() => { S.sig && S.sig.repair && S.sig.repair(); }, 8000);
+  S.reconn.timer = setTimeout(() => { if (!S.reconn) return; endSession(); setMsg('Connection lost. Start sharing again on the phone and reconnect.', true); }, RECONNECT_MS);
+}
+function resumeSession() {
+  if (!S.reconn) return;
+  endReconn(); toast('Reconnected'); diag('resume', '');
+  if (S.hid) requestHid(true);
+}
+function checkStale() {
+  if (!S.kaSeen || S.reconn || !S.up || S.mode !== 'rtc') return;
+  const age = performance.now() - S.lastKa;
+  if (age > 12000) return onDrop('no keepalive for ' + Math.round(age / 1000) + ' s');
+  if (age > STALE_MS && !S.stale) { S.stale = true; releaseAll(); showReconn('Connection stale…'); diag('stale', Math.round(age)); }
+  else if (age <= STALE_MS && S.stale) { S.stale = false; $('reconn').hidden = true; }
+}
+function startKeepalive() {
+  clearInterval(S.kaT); S.kaN = 0;
+  S.kaT = setInterval(() => {
+    guard('keepalive', () => {
+      if ((S.kaN++ & 1) === 0 && S.dc && S.dc.readyState === 'open') S.dc.send('{"t":"ka"}'); // browser keepalive every 2 s (PROTOCOL §8)
+      checkStale();
+    });
+  }, 1000);
 }
 function startRtc(code) {
   teardown(true);
-  S.mode = 'rtc'; S.code = code; S.phone = {}; S.vw = 0; S.vh = 0; S.phoneRot = null;
+  S.mode = 'rtc'; S.code = code; S.phone = {}; S.vw = 0; S.vh = 0; S.phoneRot = null; S.up = false; S.rtcSess = null; S.kaSeen = false; S.stale = false;
   show('session'); $('connecting').classList.remove('hide'); conn(`Waiting for phone… enter code ${code} in the app`);
   armWait(WAIT_PHONE_MS, "The phone never answered. Make sure the app is sharing and shows code " + code + ", then tap Retry. If this is a school or work network, the filter may be blocking it.");
   loadSavedRot();
-  const pc = S.pc = new RTCPeerConnection({ iceServers: iceServers() });
   const pending = [];
-  pc.ontrack = e => {
-    const st = e.streams[0] || (S.stream || (S.stream = new MediaStream()));
-    if (!e.streams[0]) st.addTrack(e.track);
-    S.stream = st; video.srcObject = st;
-    try { e.receiver.jitterBufferTarget = 0; e.receiver.playoutDelayHint = 0; } catch {}
-    video.disableRemotePlayback = true;
-    applyAudio();
-    tryPlay();
-  };
-  pc.ondatachannel = e => { if (e.channel.label === 'input') bindChannel(e.channel); else if (e.channel.label === 'input-fast') { S.fast = e.channel; e.channel.onclose = () => { if (S.fast === e.channel) S.fast = null; }; e.channel.onmessage = ev => { try { onPhoneMsg(JSON.parse(ev.data)); } catch {} }; } };
-  pc.onicecandidate = e => e.candidate && S.sig.send({ type: 'ice', candidate: e.candidate.toJSON() });
   let iceNoted = false;
-  const iceFailed = () => {
-    if (iceNoted || S.pc !== pc) return;
+  const iceFailed = force => {
+    if ((iceNoted && !force) || S.up) return;
     iceNoted = true;
     const hint = settings.turn
       ? 'A TURN server is set in Settings, but the connection still failed. The network may be blocking media, or the TURN URL may be wrong.'
-      : 'This network may be blocking WebRTC media (UDP/STUN). If you have a TURN server, add it in Settings and reconnect.';
-    connFail('Connected to the phone but video could not start. ' + hint);
+      : (LOCAL_MODE ? 'Check that the phone and this computer are on the same network (or USB tether), then retry.' : 'This network may be blocking WebRTC media (UDP/STUN). If you have a TURN server, add it in Settings and reconnect.');
+    diag('ice', 'failed before the video link came up');
+    connFail('Connected to phone but video link failed: tap Retry. ' + hint);
   };
-  pc.onconnectionstatechange = () => {
-    const s = pc.connectionState; if (s === 'connecting') conn('Connecting…');
-    if (s === 'failed' && !S.dc) iceFailed();
-    if (s === 'disconnected') { toast('Connection unstable…'); clearTimeout(S.discT); S.discT = setTimeout(() => { if (S.pc === pc && pc.connectionState !== 'connected') { if (S.dc) { endSession(); setMsg('Connection lost. Start sharing again on the phone and reconnect.', true); } else iceFailed(); } }, 10000); }
-    if (s === 'connected') clearTimeout(S.discT);
-    if (s === 'failed' && S.dc) { endSession(); setMsg('Connection lost. Start sharing again on the phone and reconnect.', true); }
+  S.iceFailed = iceFailed;
+  const makePc = () => {
+    const pc = new RTCPeerConnection({ iceServers: iceServers() });
+    S.pc = pc;
+    pc.ontrack = e => {
+      const st = e.streams[0] || (S.stream || (S.stream = new MediaStream()));
+      if (!e.streams[0]) st.addTrack(e.track);
+      S.stream = st; video.srcObject = st;
+      applyLatency();
+      video.disableRemotePlayback = true; video.disablePictureInPicture = false;
+      applyAudio();
+      tryPlay();
+      startFrameStats();
+    };
+    pc.ondatachannel = e => {
+      if (S.pc !== pc) return;
+      if (e.channel.label === 'input') bindChannel(e.channel);
+      else if (e.channel.label === 'input-fast') { S.fast = e.channel; e.channel.onclose = () => { if (S.fast === e.channel) S.fast = null; }; e.channel.onmessage = ev => { try { onPhoneMsg(JSON.parse(ev.data)); } catch {} }; }
+    };
+    pc.onicecandidate = e => {
+      if (!e.candidate) { diag('ice', 'local gathering finished'); return; }
+      const c = e.candidate; diag('ice', 'local candidate ' + (c.type || '') + ' ' + (c.protocol || '') + ' ' + (c.address || (c.candidate || '').split(' ')[4] || ''));
+      S.sig && S.sig.send({ type: 'ice', candidate: c.toJSON() }); // trickled straight away; queued by Signal if the socket is not open yet
+    };
+    pc.onicegatheringstatechange = () => diag('ice', 'gathering ' + pc.iceGatheringState);
+    pc.onconnectionstatechange = () => {
+      if (S.pc !== pc) return;
+      const st = pc.connectionState; diag('pc', 'connection state ' + st);
+      if (st === 'connecting' && !S.up) conn('Connecting…');
+      if (st === 'failed' && !S.up) iceFailed();
+      if (st === 'disconnected') {
+        if (S.up) onDrop('connection disconnected');
+        else { toast('Connection unstable…'); clearTimeout(S.discT); S.discT = setTimeout(() => { if (S.pc === pc && pc.connectionState !== 'connected') iceFailed(); }, 10000); }
+      }
+      if (st === 'connected') { clearTimeout(S.discT); if (S.up && S.reconn && S.dc && S.dc.readyState === 'open') resumeSession(); }
+      if (st === 'failed' && S.up) onDrop('connection failed');
+    };
+    pc.oniceconnectionstatechange = () => { diag('ice', 'ice state ' + pc.iceConnectionState); if (S.pc === pc && pc.iceConnectionState === 'failed') iceFailed(); };
+    return pc;
   };
-  pc.oniceconnectionstatechange = () => { if (pc.iceConnectionState === 'failed') iceFailed(); };
+  /* A fresh offer on a new session (new SDP session id): drop the dead peer connection and answer on a new one. */
+  const adopt = () => {
+    const old = S.pc;
+    if (old) { old.onconnectionstatechange = old.oniceconnectionstatechange = old.onicecandidate = old.ondatachannel = old.ontrack = null; try { old.close(); } catch {} }
+    const od = S.dc; if (od) { od.onopen = od.onclose = od.onmessage = null; try { od.close(); } catch {} } S.dc = null;
+    const of = S.fast; if (of) { of.onclose = of.onmessage = null; try { of.close(); } catch {} } S.fast = null;
+    pending.length = 0;
+    return makePc();
+  };
+  makePc();
   S.sig = new Signal(code, async m => {
     try {
       if (m.type === 'offer') {
+        const sdpStr = typeof m.sdp === 'string' ? m.sdp : ((m.sdp && m.sdp.sdp) || '');
+        const sess = (/^o=\S+ (\d+) /m.exec(sdpStr) || [])[1] || null;
+        let pc = S.pc;
+        if (!pc || pc.connectionState === 'closed' || (S.rtcSess && sess && sess !== S.rtcSess)) pc = adopt();
+        if (sess) S.rtcSess = sess;
         const sdp = typeof m.sdp === 'string' ? { type: 'offer', sdp: m.sdp } : m.sdp;
+        S.pcPending = true;
         await pc.setRemoteDescription(sdp);
-        conn('Connecting…'); clearTimeout(S.waitT); clearTimeout(S.mediaT); S.mediaT = setTimeout(() => { if (S.pc === pc && !S.dc) iceFailed(); }, WAIT_MEDIA_MS);
-        pc.getTransceivers().forEach(t => { if (t.receiver.track.kind === 'video') preferCodecs(t); });
+        if (!S.up) { conn('Connecting…'); clearTimeout(S.waitT); clearTimeout(S.mediaT); S.mediaT = setTimeout(() => { if (S.pc === pc && !S.up) iceFailed(); }, WAIT_MEDIA_MS); }
+        else if (S.reconn) showReconn('Reconnecting…');
+        for (const t of pc.getTransceivers()) if (t.receiver.track.kind === 'video') await preferCodecs(t);
         await pc.setLocalDescription(await pc.createAnswer());
         S.sig.send({ type: 'answer', sdp: pc.localDescription.sdp });
-        for (const c of pending.splice(0)) await pc.addIceCandidate(c).catch(() => {});
-      } else if (m.type === 'ice' && m.candidate) {
-        if (pc.remoteDescription) await pc.addIceCandidate(m.candidate).catch(() => {}); else pending.push(m.candidate);
+        S.pcPending = false;
+        for (const c of pending.splice(0)) await pc.addIceCandidate(c).catch(e => diag('ice', 'addIceCandidate failed: ' + (e && e.message)));
+      } else if (m.type === 'ice') {
+        // Nothing is filtered: host (including .local mDNS names), srflx, prflx, relay and the end-of-candidates marker all go to the
+        // peer connection. Candidates that arrive before the offer is applied wait in `pending` and are added right after setRemoteDescription.
+        const cand = m.candidate;
+        const cs = cand && (cand.candidate !== undefined ? cand.candidate : String(cand));
+        if (cand) diag('ice', 'remote candidate ' + String(cs || 'end-of-candidates').split(' ').slice(4, 8).join(' '));
+        if (!cand) { /* null end-of-candidates marker: nothing to add */ }
+        else if (S.pc && S.pc.remoteDescription && !S.pcPending) await S.pc.addIceCandidate(cand).catch(e => diag('ice', 'addIceCandidate failed: ' + (e && e.message))); else pending.push(cand);
       } else if (m.type === 'peer-left') { toast('Phone left'); }
       else if (m.type === 'pending') onPending();
       else if (m.type === 'denied') onDenied();
       else if (m.type === 'error') { toast('Signaling: ' + m.error); }
-    } catch (e) { dbg(e); connFail('Could not set up the connection (' + e.message + '). Tap Retry.'); }
+    } catch (e) { S.pcPending = false; diag('signal', e && (e.stack || e)); dbg(e); if (!S.up) connFail('Could not set up the connection (' + e.message + '). Tap Retry.'); }
   }, (st, info) => {
-    if (S.dc) return;
+    if (S.up) return;
     if (st === 'error') {
       const detail = (info && info.error) ? ' (' + info.error + ')' : '';
       conn(settings.sig === 'own' ? "Can't reach the signaling server " + (LOCAL_MODE ? 'on the phone — is RemotePlay running and on the same network?' : '') + detail : "Can't reach the pairing server (ntfy.sh) — network filter?" + detail);
     } else if (st === 'closed' && settings.sig === 'own') {
       conn('Lost the connection to the signaling server. Tap Retry.');
-    } else if (st === 'open' && info && info.transport && pc.connectionState === 'new') {
+    } else if (st === 'open' && info && info.transport && S.pc && S.pc.connectionState === 'new') {
       const names = { ws: 'WebSocket', sse: 'SSE', poll: 'HTTP poll' };
       conn(`Waiting for phone… enter code ${code} in the app · via ${names[info.transport] || info.transport}`);
     }
   });
-  clearInterval(S.statsT); S.statsT = setInterval(pollStats, 1000);
+  clearInterval(S.statsT); S.statsT = setInterval(() => guard('stats', pollStats), 1000);
 }
 function bindChannel(dc) {
   S.dc = dc;
   dc.onopen = () => {
-    clearTimeout(S.waitT); clearTimeout(S.mediaT); clearTimeout(S.discT); $('connecting').classList.add('hide'); applyAudio(); tryPlay(); if (S.audioOn) sendInput({ t: 'audio', on: true }); toast('Connected');
-    applyProfile(S.profile, true); startLoops();
-    S.sig && setTimeout(() => S.sig && S.sig.close(), 1000);
+    if (S.dc !== dc) return;
+    clearTimeout(S.waitT); clearTimeout(S.mediaT); clearTimeout(S.discT);
+    const resumed = !!S.reconn || S.up;
+    S.up = true; S.lastKa = performance.now(); S.stale = false;
+    $('connecting').classList.add('hide'); applyAudio(); tryPlay(); if (S.audioOn) sendInput({ t: 'audio', on: true });
+    if (resumed) { endReconn(); toast('Reconnected'); diag('resume', 'new data channel'); } else toast('Connected');
+    applyProfile(S.profile, true); startLoops(); startKeepalive();
+    if (resumed && S.hid) requestHid(true);
+    showBar(true);
+    // The signaling channel stays open for the whole session: the phone's recovery offers arrive through it.
   };
-  dc.onclose = () => { if (S.mode === 'rtc' && S.dc === dc) { endSession(); setMsg('Phone disconnected. Start sharing again on the phone, then connect.', true); } };
+  dc.onclose = () => {
+    if (S.mode !== 'rtc' || S.dc !== dc) return;
+    if (S.up) onDrop('data channel closed');
+    else if (S.rtcSess && S.iceFailed) S.iceFailed(true); // the phone answered, so signaling worked: this is a video-link (ICE) failure, not a disconnect
+    else { endSession(); setMsg('Phone disconnected. Start sharing again on the phone, then connect.', true); }
+  };
   dc.onmessage = e => { if (typeof e.data !== 'string') return; let m; try { m = JSON.parse(e.data); } catch { return; } onPhoneMsg(m); };
 }
-function onPhoneMsg(m) {
+
+function onPhoneMsg(m) { guard('phone:' + (m && (m.t || m.type)), () => onPhoneMsgInner(m)); }
+function onPhoneMsgInner(m) {
+  if (m.t === 'ka') { S.lastKa = performance.now(); S.kaSeen = true; if (S.stale) { S.stale = false; if (!S.reconn) $('reconn').hidden = true; } if (S.reconn && S.dc && S.dc.readyState === 'open') resumeSession(); return; }
   if (m.t === 'pending') return onPending();
   if (m.t === 'denied' || m.type === 'denied') { if (S.mode === 'rtc') { endSession(); setMsg('The phone declined this connection, or the 30-second request timed out. Reconnect and Allow on the phone.', true); } return; }
   if (m.t === 'hello') {
@@ -859,15 +1108,27 @@ function onPhoneMsg(m) {
     if (m.caps && m.caps.audio === false) setAudioAvailable(false);
     setRootCaps(m.caps);
     setDesktopCaps(m.caps);
+    setHidCaps(m.caps);
+  } else if (m.t === 'input' || m.t === 'hid') {
+    onInputReply(m);
+  } else if (m.t === 'apps' || m.t === 'launch' || m.t === 'fg' || m.t === 'orientation') {
+    if (m.t === 'fg') S.fg = m.pkg || null; // launcher / per-app UI is not built yet; the messages are accepted and ignored
+  } else if (m.t === 'quality') {
+    diag('quality', JSON.stringify(m).slice(0, 120));
+  } else if (m.t === 'touchreset') {
+    updateTouchChip(m.touch); toast(m.ok === false ? 'Touch reset failed' + (m.touch === 'dead' ? ': enable the accessibility service' : '') : 'Touch reset', 3000);
   } else if (m.t === 'stats') {
     Object.assign(S.phone, m);
     applyPhoneSize(m);
+    updateStatsBadge();
     const temp = m.tempC != null ? +m.tempC : (m.temp != null ? +m.temp : null);
     $('oTemp').textContent = temp != null && Number.isFinite(temp) ? temp.toFixed(0) + '°C' : '–';
     $('oBat').textContent = m.battery != null ? m.battery + '%' : '–';
     $('oHeat').hidden = !(temp >= 42);
-    if (temp >= 42 && !onPhoneMsg.warned) { onPhoneMsg.warned = true; toast('🔥 Phone is getting hot (' + temp.toFixed(0) + '°C)', 4000); }
+    updateTouchChip(m.touch);
+    if (temp >= 42 && !onPhoneMsg.warned) { onPhoneMsg.warned = true; toast('Phone is getting hot (' + temp.toFixed(0) + '°C)', 4000); }
   } else if (m.t === 'audio' || m.type === 'audio') {
+    ackDone('audio');
     if (m.available != null) setAudioAvailable(!!m.available);
     if (m.on != null) setAudio(!!m.on, { fromPhone: true });
   } else if (m.t === 'display') {
@@ -875,7 +1136,7 @@ function onPhoneMsg(m) {
   } else if (m.t === 'root') {
     onRootReply(m);
   } else if ((m.t === 'blackout' || m.type === 'blackout') && m.on != null) {
-    rootSync('screenoff', !!m.on); setBlackout(!!m.on, { fromPhone: true });
+    ackDone('blackout'); rootSync('screenoff', !!m.on); setBlackout(!!m.on, { fromPhone: true });
   } else if ((m.t === 'clip' || m.t === 'clipboard') && (m.text != null || m.content != null)) {
     navigator.clipboard && navigator.clipboard.writeText(m.text ?? m.content).then(() => toast('Phone clipboard copied'), () => {});
   } else if (m.t === 'file') {
@@ -895,18 +1156,63 @@ function connType(l, r) {
   return 'direct';
 }
 function netBadge(t) {
-  const b = $('netBadge'); if (!b) return; S.net = t;
+  const b = $('netBadge'); if (!b) return; const prevNet = S.net; S.net = t;
+  if (prevNet !== t && $('bQuality') && $('bQuality').value === 'auto') setTimeout(sendQuality, 0); // Auto picks a higher resolution on a wired / local link
   const L = { lan: ['Wired/LAN direct', 'Direct local connection (same network, USB tether or hotspot) — lowest latency'], direct: ['Direct', 'Direct peer-to-peer connection through NAT'], relay: ['Relayed', 'Traffic goes through a TURN relay — higher latency'] }[t];
   b.hidden = false; b.textContent = L[0]; b.title = L[1]; b.dataset.t = t;
 }
+function startFrameStats() {
+  if (!video.requestVideoFrameCallback) return;
+  const tok = S.rvfcTok = {}; S.frames = { n: 0, t0: 0, fps: 0, w: 0, h: 0 };
+  const cb = (now, meta) => {
+    if (S.rvfcTok !== tok) return;
+    const f = S.frames; f.n++; f.w = meta.width; f.h = meta.height;
+    if (!f.t0) f.t0 = now; else if (now - f.t0 >= 1000) { f.fps = f.n * 1000 / (now - f.t0); f.n = 0; f.t0 = now; }
+    video.requestVideoFrameCallback(cb);
+  };
+  video.requestVideoFrameCallback(cb);
+}
+/* Phone stats `touch`: 'ok' | 'recovering' | 'dead'. Anything else (older APKs: absent) shows nothing. */
+function updateTouchChip(st) {
+  const el = $('touchChip'); if (!el) return;
+  S.touchState = st;
+  if (st === 'recovering') { el.textContent = 'Touch recovering...'; el.dataset.s = 'recovering'; el.hidden = false; }
+  else if (st === 'dead') { el.textContent = 'Touch stopped: tap to reset'; el.dataset.s = 'dead'; el.hidden = false; }
+  else el.hidden = true;
+}
+/* Let go of every site pointer first, then ask the phone to rebuild its touch injection (older APKs may ignore it). */
+function resetTouch() {
+  releaseAll(); diag('touchreset', S.touchState || '');
+  sendInput({ t: 'touchreset' }, { reliable: true });
+  toast('Touch reset sent', 2500);
+}
+function updateStatsBadge() {
+  const st = S.stat || {}, ph = S.phone || {}, f = S.frames || {};
+  const w = f.w || st.w || ph.w || video.videoWidth, h = f.h || st.h || ph.h || video.videoHeight;
+  const fps = f.fps || st.fps || +ph.fps || 0;
+  const kbps = st.br || +ph.kbps || +ph.bitrate || 0;
+  const rtt = st.rtt != null ? st.rtt * 1000 : (ph.latency >= 0 ? +ph.latency : null);
+  const codec = st.codec || ph.codec || '';
+  const dropped = st.dropped || 0;
+  const set = (id, t) => { const el = $(id); if (el) el.textContent = t; };
+  set('oRes', w && h ? w + '×' + h : '–'); set('oDrop', String(dropped)); set('oEnc', ph.enc || '–');
+  const parts = [];
+  if (w && h) parts.push(w + '×' + h);
+  if (fps) parts.push(Math.round(fps) + ' fps');
+  if (kbps) parts.push((kbps / 1000).toFixed(1) + ' Mbps');
+  if (rtt != null && isFinite(rtt)) parts.push(Math.round(rtt) + ' ms');
+  if (codec) parts.push(String(codec).replace('video/', '') + (ph.enc ? ' (' + ph.enc + ')' : ''));
+  if (dropped) parts.push(dropped + ' dropped');
+  const pb = $('perfBadge'); if (pb) pb.textContent = parts.join(' · ') || '–';
+}
 async function pollStats() {
   if (!S.pc) return;
-  let fps = 0, br = 0, codec = '', rtt = null, jb = 0, pair = null;
+  let fps = 0, br = 0, codec = '', rtt = null, jb = 0, pair = null, fw = 0, fh = 0, fdrop = 0;
   const rep = await S.pc.getStats(); const codecs = {}, cands = {};
   rep.forEach(r => { if (r.type === 'codec') codecs[r.id] = r.mimeType; });
   rep.forEach(r => {
     if (r.type === 'inbound-rtp' && r.kind === 'video') {
-      fps = r.framesPerSecond || 0; codec = (codecs[r.codecId] || '').replace('video/', '');
+      fps = r.framesPerSecond || 0; codec = (codecs[r.codecId] || '').replace('video/', ''); fw = r.frameWidth || 0; fh = r.frameHeight || 0; fdrop = r.framesDropped || 0;
       if (S.lastTs && r.timestamp > S.lastTs) br = (r.bytesReceived - S.lastBytes) * 8 / (r.timestamp - S.lastTs); // kbit/s
       S.lastBytes = r.bytesReceived; S.lastTs = r.timestamp;
       if (r.jitterBufferEmittedCount) jb = r.jitterBufferDelay / r.jitterBufferEmittedCount * 1000;
@@ -914,11 +1220,19 @@ async function pollStats() {
     if (r.type === 'local-candidate' || r.type === 'remote-candidate') cands[r.id] = r;
     if (r.type === 'candidate-pair' && r.state === 'succeeded' && r.nominated) { rtt = r.currentRoundTripTime; pair = r; }
   });
-  if (pair) netBadge(connType(cands[pair.localCandidateId], cands[pair.remoteCandidateId]));
+  if (pair) {
+    netBadge(connType(cands[pair.localCandidateId], cands[pair.remoteCandidateId]));
+    const d = c => c ? (c.candidateType || '?') + ' ' + (c.protocol || '') + ' ' + (c.address || c.ip || '') + ':' + (c.port || '') : '?';
+    const desc = d(cands[pair.localCandidateId]) + '  <->  ' + d(cands[pair.remoteCandidateId]);
+    if (S.pairDesc !== desc) { S.pairDesc = desc; diag('ice', 'selected pair ' + desc); }
+  }
   $('oFps').textContent = fps ? fps.toFixed(0) : '–';
   $('oBr').textContent = br ? (br / 1000).toFixed(1) + ' Mbps' : '–';
   $('oLat').textContent = rtt != null ? Math.round(rtt * 500 + jb) + ' ms' : '–';
   $('oCodec').textContent = codec || '–';
+  let vq = 0; try { vq = video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality().droppedVideoFrames : 0; } catch {}
+  S.stat = { fps, br, w: fw, h: fh, rtt, jb, codec, dropped: Math.max(fdrop, vq) };
+  updateStatsBadge();
 }
 
 /* ---------------- Direct LAN (RemotePhone-style wss:8765) ---------------- */
@@ -1010,9 +1324,10 @@ function startLan(host, port, fp) {
 /* ---------------- Session lifecycle & controls ---------------- */
 function teardown(keepUi) {
   clearTimeout(S.waitT); clearTimeout(S.mediaT); clearTimeout(S.discT);
-  clearInterval(S.statsT); cancelAnimationFrame(S.raf);
+  clearInterval(S.statsT); cancelAnimationFrame(S.raf); clearInterval(S.tickT); clearInterval(S.kaT);
+  S.acks.forEach(r => clearTimeout(r.t)); S.acks.clear(); endReconn(); S.up = false; S.kaSeen = false; S.hid = S.hidWant = false; S.hidCap = FORCE_HID; showHidBtn();
   stopRec(); if (document.pointerLockElement) document.exitPointerLock();
-  releaseAll();
+  releaseAll(); ptrs.clear();
   S.sig && S.sig.close(); S.sig = null; S.dc && S.dc.close(); S.dc = null; S.fast && S.fast.close(); S.fast = null; S.pc && S.pc.close(); S.pc = null;
   S.lan && S.lan.close(); S.lan = null; video.srcObject = null; S.stream = null; S.lastTs = 0;
   video.hidden = false; dcanvas.hidden = true; $('bPreset').disabled = $('bFps').disabled = $('bRes').disabled = false;
@@ -1021,21 +1336,56 @@ function teardown(keepUi) {
   clearTimeout(S.deskT); clearTimeout(S.deskResizeT); S.desktop = S.desktopWant = S.desktopPending = false; S.desktopCap = FORCE_DESKTOP; S.prevOrient = null; S.deskReq = null; S.mouseBtns.clear(); S.pendingMouse = S.pendingRel = null;
   const ed = $('bEdit'); if (ed) ed.hidden = false;
   refreshDesktopUi(); syncKeyboardLock();
-  applyRotation(); setBlackout(false, { fromPhone: true });
+  applyRotation(); setBlackout(false, { fromPhone: true }); { const b = $('bHid'); if (b) b.classList.remove('on'); }
 }
 function endSession() { teardown(); show('home'); renderDevices(); }
 S.lowLat = store.get('lowLat', true);
 function applyLatency() {
   const low = S.lowLat || (PROFILES[S.profile] || {}).lowDelay;
-  if (S.pc) S.pc.getReceivers().forEach(r => { const z = r.track.kind === 'audio' || low; try { r.jitterBufferTarget = z ? 0 : null; r.playoutDelayHint = z ? 0 : null; } catch {} });
-  const b = $('bLow'); if (b) { b.classList.toggle('on', !!S.lowLat); b.title = S.lowLat ? 'Low-latency mode (smaller buffer, may stutter) — click for smoother quality mode' : 'Quality mode (larger buffer, smoother) — click for low latency'; }
+  // Low latency: no receive buffering. Smooth: ~50 ms of jitter buffer (steadier pacing, slightly more delay). Audio is always 0.
+  if (S.pc) S.pc.getReceivers().forEach(r => {
+    const z = (r.track && r.track.kind === 'audio') || low, ms = z ? 0 : 50;
+    try { r.jitterBufferTarget = ms; } catch {}
+    try { r.playoutDelayHint = ms / 1000; } catch {}
+  });
+  const b = $('bLow');
+  if (b) {
+    b.classList.toggle('on', !!S.lowLat);
+    const l = b.querySelector('.mlabel'); if (l) l.textContent = S.lowLat ? 'Latency: low' : 'Latency: smooth';
+    b.title = S.lowLat ? 'Low-latency mode (no receive buffer, may stutter). Click for smooth mode' : 'Smooth mode (about 50 ms receive buffer). Click for low latency';
+  }
+}
+/* Quality picker -> `quality` message. New fields for APK 1.4.2+ : preset hd|qhd|smooth120|max, res (short side px, 0 = native),
+   latency, wired. Older fields (preset Quality/Balanced/..., fps, bitrate bps, width) are still sent and win on older phones. */
+const isWired = () => !!(LOCAL_MODE || S.net === 'lan');
+function autoBitrateKbps(res, fps, wired) {
+  let k = ({ 720: 8000, 1080: 12000, 1440: 24000, 0: 30000 })[res] || 12000;
+  if (fps >= 90) k *= 1.4;
+  if (wired) k *= 1.5;
+  return Math.min(80000, Math.round(k));
+}
+function qualityMessage(o) {
+  const sel = o.sel || 'auto', userFps = o.fpsUser && +o.fps ? +o.fps : 0;
+  let res, preset, fps;
+  if (sel === 'auto') { res = o.wired ? 1440 : (isFinite(+o.res) ? +o.res : 1080); preset = o.wired ? 'qhd' : o.preset; fps = +o.fps || 60; }
+  else if (sel === '720') { res = 720; preset = o.preset; fps = 60; }
+  else if (sel === '1080') { res = 1080; preset = 'hd'; fps = 60; }
+  else if (sel === '1440') { res = 1440; preset = 'qhd'; fps = 60; }
+  else if (sel === 'native') { res = 0; preset = 'max'; fps = 60; }
+  else { res = 1080; preset = 'smooth120'; fps = 120; } // smooth120
+  if (userFps) fps = userFps;
+  // APK 1.4.2+ (PROTOCOL 10.4): preset hd|qhd|smooth120|max + width (short side, 0 = native) + fps + maxKbps + mode. Without a user cap the
+  // phone's ceiling follows the link (USB 50 / LAN 30 / hotspot 20 / internet 15 Mbps), so no bitrate is sent in Auto.
+  const m = { t: 'quality', preset, fps, res, width: res, mode: o.lowLat ? 'lowlat' : 'smooth', latency: o.lowLat ? 'low' : 'smooth', wired: !!o.wired };
+  if (o.mbps > 0) { m.maxKbps = Math.round(o.mbps * 1000); m.bitrate = m.maxKbps * 1000; }
+  return m;
 }
 function sendQuality() {
   if (S.mode !== 'rtc') return;
-  sendInput({ t: 'quality', preset: $('bPreset').value, fps: +$('bFps').value, bitrate: ({ quality: 20000, balanced: 12000, performance: 6000, gaming: 10000 })[$('bPreset').value] * 1000, width: +$('bRes').value });
+  sendInput(qualityMessage({ sel: $('bQuality').value, fps: +$('bFps').value, fpsUser: S.fpsUser, mbps: +$('bBitrate').value, wired: isWired(), res: +$('bRes').value, preset: $('bPreset').value, lowLat: S.lowLat || (PROFILES[S.profile] || {}).lowDelay }));
 }
 function applyProfile(p, silent) {
-  S.profile = p; const c = PROFILES[p]; $('bProfile').value = p;
+  S.profile = p; S.fpsUser = false; const c = PROFILES[p]; $('bProfile').value = p;
   $('bPreset').value = c.preset; $('bFps').value = c.fps; $('bRes').value = c.res; $('overlay').hidden = !c.overlay; $('bOverlay').classList.toggle('on', c.overlay);
   renderLayout(); sendQuality();
   applyLatency();
@@ -1048,7 +1398,7 @@ function screenshot() {
   if (!c.width) return toast('No picture yet');
   c.getContext('2d').drawImage(s, 0, 0, c.width, c.height); c.toBlob(b => { download(b, `remoteplay-${Date.now()}.png`); toast('Screenshot saved'); });
 }
-function stopRec() { if (S.recorder && S.recorder.state !== 'inactive') S.recorder.stop(); S.recorder = null; $('bRec').classList.remove('on'); }
+function stopRec() { if (S.recorder && S.recorder.state !== 'inactive') S.recorder.stop(); S.recorder = null; $('bRec').classList.remove('on'); btnIcon('bRec', 'record'); }
 function toggleRec() {
   if (S.recorder) return stopRec();
   const stream = S.mode === 'lan' ? dcanvas.captureStream(60) : S.stream; if (!stream) return toast('No stream yet');
@@ -1056,7 +1406,7 @@ function toggleRec() {
   S.chunks = []; const r = S.recorder = new MediaRecorder(stream, mt ? { mimeType: mt } : {});
   r.ondataavailable = e => e.data.size && S.chunks.push(e.data);
   r.onstop = () => { download(new Blob(S.chunks, { type: r.mimeType }), `remoteplay-${Date.now()}.${r.mimeType.includes('mp4') ? 'mp4' : 'webm'}`); toast('Recording saved'); };
-  r.start(1000); $('bRec').classList.add('on'); toast('Recording…');
+  r.start(1000); $('bRec').classList.add('on'); btnIcon('bRec', 'record-stop'); toast('Recording…');
 }
 async function sendClip() {
   try { const t = await navigator.clipboard.readText(); sendInput({ t: 'clipboard', text: t }); toast('Clipboard sent'); } catch { toast('Clipboard permission denied'); }
@@ -1097,7 +1447,7 @@ function applyAudio() {
   if (S.pipFallback) { S.pipFallback.volume = vol; S.pipFallback.muted = !on; }
   const btn = $('bAudio');
   if (btn) {
-    btn.textContent = on ? '🔊' : '🔇';
+    btnIcon('bAudio', S.audioAvailable === false ? 'sound-none' : (!on || vol <= 0.01) ? 'sound-off' : vol < 0.5 ? 'sound-low' : 'sound-on');
     btn.classList.toggle('on', on);
     btn.classList.toggle('warn', S.audioAvailable === false);
     btn.title = S.audioAvailable === false
@@ -1124,7 +1474,7 @@ function setAudio(on, opts) {
   applyAudio();
   if (!(opts && opts.fromPhone)) {
     if (S.mode === 'lan') { S.lan.cmd({ type: 'toggle_audio', enabled: S.audioOn }); if (S.audioOn && S.lan.ac) S.lan.ac.resume(); }
-    if (S.mode === 'rtc') sendInput({ t: 'audio', on: S.audioOn });
+    if (S.mode === 'rtc') ackedSend('audio', { t: 'audio', on: S.audioOn }, { ms: 1500, onFail: () => toast('The phone did not confirm the sound change (tried twice)', 4000) });
   }
   if (S.audioOn) tryPlay();
   else hideSoundPrompt();
@@ -1140,7 +1490,10 @@ function setVolume(v) {
 }
 
 /* ---------------- Mouse -> touch, wheel, right click ---------------- */
-let mouseDown = false, pendingMove = null, mouseId = 0, rawSeen = false;
+/* ---------------- Mouse / touch -> phone touch, wheel, right click ----------------
+   Every browser pointer (mouse, each touchscreen finger) is tracked by its own pointerId in `ptrs` and bound to exactly
+   one thing at pointerdown (camera area, floating joystick, or a plain touch id), until its own up/cancel. */
+const rawTypes = new Set(); // pointer types that deliver pointerrawupdate; pointermove of those types is then ignored
 function mouseMsg(o) {
   const m = { t: 'mouse', a: o.a };
   if (o.b != null) m.b = o.b;
@@ -1148,6 +1501,7 @@ function mouseMsg(o) {
   if (o.y != null) m.y = +(+o.y).toFixed(4);
   if (o.dx != null) m.dx = +(+o.dx).toFixed(4);
   if (o.dy != null) m.dy = +(+o.dy).toFixed(4);
+  if (o.a === 'move' || o.a === 'rel') { m.ts = o.ts != null ? o.ts : T(); if (o.pts && o.pts.length) m.pts = o.pts; }
   sendInput(m);
 }
 function flushMouse() {
@@ -1156,89 +1510,138 @@ function flushMouse() {
     S.pendingRel = null;
   }
   if (S.pendingMouse) {
-    S.lastMouse = S.pendingMouse;
-    mouseMsg({ a: 'move', x: S.pendingMouse.x, y: S.pendingMouse.y });
-    S.pendingMouse = null;
+    const pm = S.pendingMouse, pts = S.pendingMousePts;
+    S.lastMouse = pm; S.pendingMouse = null; S.pendingMousePts = null;
+    mouseMsg({ a: 'move', x: pm.x, y: pm.y, pts });
   }
+}
+/* latest hover/drag position, plus the intermediate coalesced points (so a fast flick keeps its path) */
+function queueMouse(e) {
+  const evs = (e.getCoalescedEvents && e.getCoalescedEvents()) || [];
+  const list = evs.length > 1 ? evs : [e];
+  if (list.length > 1) {
+    const pts = S.pendingMousePts || (S.pendingMousePts = []);
+    for (let i = 0; i < list.length - 1; i++) { const p = norm(list[i]); pts.push([+p.x.toFixed(4), +p.y.toFixed(4)]); }
+    if (pts.length > 24) pts.splice(0, pts.length - 24);
+  }
+  S.pendingMouse = norm(list[list.length - 1]);
 }
 function wheelLines(e) {
   const u = e.deltaMode === 1 ? 1 : e.deltaMode === 2 ? 16 : 1 / 16;
   return { dx: e.deltaX * u, dy: e.deltaY * u };
 }
 const layer = $('vlayer');
-function gaming() { return S.profile === 'gaming' && S.mode === 'rtc'; }
+function gaming() { return S.profile === 'gaming' && S.mode === 'rtc' && !S.hid; }
 const ctrlsOf = t => layout.controls.filter(c => c.type === t);
-// unique pointer id per control: joy/tap 100+i, camera 200+i, mouse-click 300+i (0 = plain mouse drag, 50 = wheel)
-const pidOf = c => { const i = layout.controls.indexOf(c); return c.type === 'look' ? 200 + i : c.type === 'mouse' ? 300 + i : 100 + i; };
+/* Site pointer id per control: joystick/tap 100+i, camera 200+i, mouse-click 300+i (0..9 = plain pointers, 50 = wheel).
+   Assigned once per control (by its id) and then never changes, even if the layout is edited; two controls never share one. */
+const pidMap = new Map();
+function pidOf(c) {
+  const kind = c.type === 'look' ? 'look' : c.type === 'mouse' ? 'mouse' : 'jt';
+  const key = kind + ':' + c.id;
+  let pid = pidMap.get(key);
+  if (pid == null) {
+    const used = new Set(); pidMap.forEach((v, k) => { if (k.startsWith(kind + ':')) used.add(v); });
+    pid = (kind === 'look' ? 200 : kind === 'mouse' ? 300 : 100) + Math.max(0, layout.controls.indexOf(c));
+    while (used.has(pid)) pid++;
+    pidMap.set(key, pid);
+  }
+  return pid;
+}
 const rtState = new Map();
 const RS = c => { let s = rtState.get(c.id); if (!s) rtState.set(c.id, s = {}); return s; };
 const inRegion = (c, p) => p.x >= c.x0 && p.x <= c.x1 && p.y >= c.y0 && p.y <= c.y1;
+const ptrs = new Map(); // pointerId -> { kind:'plain'|'look'|'joy', id, ctrl, pts:[{x,y}], last:{x,y} }
+const ptrOf = (kind, ctrl) => { for (const p of ptrs.values()) if (p.kind === kind && p.ctrl === ctrl) return p; return null; };
+function freePlainId() {
+  const used = new Set(); for (const p of ptrs.values()) if (p.kind === 'plain') used.add(p.id);
+  for (let i = 0; i < 10; i++) if (!used.has(i)) return i;
+  return -1;
+}
+const isMousePtr = e => e.pointerType === 'mouse' || !e.pointerType;
 function onPtrDown(e) {
   if (!S.mode) return; e.preventDefault(); $('stage').focus?.();
-  if (S.desktop) {
+  if (pcMode()) {
     if (e.button > 2) return;
+    if (S.hid && !S.desktop && !document.pointerLockElement && isMousePtr(e)) { try { const r = video.requestPointerLock?.(); r && r.catch && r.catch(() => {}); } catch {} } // first click captures the mouse
     const p = norm(e); S.lastMouse = p; S.mouseBtns.add(e.button);
-    e.target.setPointerCapture?.(e.pointerId);
+    try { e.target.setPointerCapture?.(e.pointerId); } catch {}
     flushMouse();
     mouseMsg({ a: 'down', b: e.button, x: p.x, y: p.y });
     return;
   }
-  if (gaming() && S.lock && !S.edit) { const m = ctrlsOf('mouse').find(c => c.button === e.button); if (m) { tapDown(m); } return; }
-  if (e.button === 2) { keyMsg('down', 'BrowserBack', 'GoBack'); keyMsg('up', 'BrowserBack', 'GoBack'); return; }
-  if (e.button === 1) { keyMsg('down', 'BrowserHome', 'GoHome'); keyMsg('up', 'BrowserHome', 'GoHome'); return; }
-  if (e.button !== 0) return;
-  const p = norm(e); mouseDown = true; e.target.setPointerCapture?.(e.pointerId);
-  const lc = gaming() && !S.edit ? ctrlsOf('look').find(c => inRegion(c, p)) : null;
-  if (!lc && gaming() && !S.edit) {
-    const fj = ctrlsOf('joy').find(c => c.floating && p.x <= 0.55 && !RS(c).active);
-    if (fj) {
+  if (gaming() && S.lock && !S.edit) { if (isMousePtr(e)) { const m = ctrlsOf('mouse').find(c => c.button === e.button); if (m) tapDown(m); } return; }
+  if (isMousePtr(e) && e.button === 2) { keyMsg('down', 'BrowserBack', 'GoBack'); keyMsg('up', 'BrowserBack', 'GoBack'); return; }
+  if (isMousePtr(e) && e.button === 1) { keyMsg('down', 'BrowserHome', 'GoHome'); keyMsg('up', 'BrowserHome', 'GoHome'); return; }
+  if (e.button !== 0 || ptrs.has(e.pointerId)) return;
+  const p = norm(e); try { e.target.setPointerCapture?.(e.pointerId); } catch {}
+  if (gaming() && !S.edit) {
+    const lc = ctrlsOf('look').find(c => inRegion(c, p));
+    if (lc) {
+      const s = RS(lc);
+      if (ptrOf('look', lc) || s.on) return; // that camera is already driven by another finger / mouse-look: this finger does nothing
+      ptrs.set(e.pointerId, { kind: 'look', ctrl: lc, id: pidOf(lc), pts: [], last: p });
+      touch('down', p.x, p.y, pidOf(lc));
+      return;
+    }
+    const fj = p.x <= 0.55 && ctrlsOf('joy').find(c => c.floating && !RS(c).active && !ptrOf('joy', c));
+    if (fj) { // the floating stick binds only the first finger that starts in the left zone
       const s = RS(fj);
       s.originX = p.x; s.originY = p.y; s.mouse = { x: 0, y: 0 }; s.floatPtr = true;
-      mouseId = pidOf(fj);
-      return; // joyTick sends down at this origin on the next frame
+      ptrs.set(e.pointerId, { kind: 'joy', ctrl: fj });
+      return; // joyTick sends down at this origin on the next tick
     }
   }
-  mouseId = lc ? pidOf(lc) : 0;
-  touch('down', p.x, p.y, mouseId);
+  const id = freePlainId(); if (id < 0) return;
+  ptrs.set(e.pointerId, { kind: 'plain', id, pts: [], last: p });
+  touch('down', p.x, p.y, id);
 }
-function onPtrMove(e) {
-  if (!S.mode || rawSeen) return;
-  if (S.desktop) {
+function ptrMove(e) {
+  if (pcMode()) {
     if (S.lock && document.pointerLockElement) { S.pendingRel = { dx: (S.pendingRel ? S.pendingRel.dx : 0) + (e.movementX || 0), dy: (S.pendingRel ? S.pendingRel.dy : 0) + (e.movementY || 0) }; return; }
-    S.pendingMouse = norm(e); return;
+    queueMouse(e); return;
   }
   if (gaming() && S.lock && document.pointerLockElement) return lookMove(e.movementX, e.movementY);
-  if (gaming() && !S.edit && floatJoyMove(e)) return;
-  if (!mouseDown) return; pendingMove = norm(e);
+  const ent = ptrs.get(e.pointerId); if (!ent) return; // only the finger that owns this control moves it
+  if (ent.kind === 'joy') return floatJoyMove(ent.ctrl, e);
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+  const list = evs && evs.length ? evs : [e];
+  for (const ev of list) ent.pts.push(norm(ev));
+  if (ent.pts.length > 64) ent.pts.splice(0, ent.pts.length - 64);
 }
-// high-rate input where supported (Chromium): pointerrawupdate; pointermove is ignored once raw events are seen
-function onRaw(e) {
-  rawSeen = true; if (!S.mode) return;
-  if (S.desktop) {
-    if (S.lock && document.pointerLockElement) { S.pendingRel = { dx: (S.pendingRel ? S.pendingRel.dx : 0) + (e.movementX || 0), dy: (S.pendingRel ? S.pendingRel.dy : 0) + (e.movementY || 0) }; return; }
-    S.pendingMouse = norm(e); return;
+const onPtrMove = e => { if (!S.mode || rawTypes.has(e.pointerType)) return; ptrMove(e); };
+// high-rate input where supported (Chromium): pointerrawupdate; pointermove of that pointer type is then ignored
+const onRaw = e => { rawTypes.add(e.pointerType); if (!S.mode) return; ptrMove(e); };
+/* Send what accumulated since the last call: one move per active finger with the newest point, the intermediate
+   points in `pts`. Runs from a timer (~125 Hz), not only rAF, so fullscreen / PiP / a throttled rAF cannot starve it. */
+function flushPtrs() {
+  for (const ent of ptrs.values()) {
+    if (ent.kind === 'joy' || !ent.pts.length) continue;
+    const pts = ent.pts; ent.pts = [];
+    const q = pts[pts.length - 1]; ent.last = q;
+    const extra = { ts: T() };
+    if (pts.length > 1) extra.pts = pts.slice(-17, -1).map(p => [+p.x.toFixed(4), +p.y.toFixed(4)]);
+    touch('move', q.x, q.y, ent.id, false, extra);
   }
-  if (gaming() && S.lock && document.pointerLockElement) return lookMove(e.movementX, e.movementY);
-  if (gaming() && !S.edit && floatJoyMove(e)) return;
-  if (mouseDown) pendingMove = norm(e);
 }
 function onPtrUp(e) {
-  if (S.desktop) {
+  if (pcMode()) {
     if (!S.mouseBtns.has(e.button)) return;
     const p = norm(e); S.lastMouse = p; flushMouse();
     S.mouseBtns.delete(e.button);
     mouseMsg({ a: 'up', b: e.button, x: p.x, y: p.y });
     return;
   }
-  if (gaming()) for (const m of ctrlsOf('mouse')) if (m.button === e.button && RS(m).down) tapUp(m);
-  const fj = gaming() ? ctrlsOf('joy').find(c => RS(c).floatPtr) : null;
-  if (fj) {
-    const s = RS(fj); s.mouse = null; s.floatPtr = false; s.originX = s.originY = null;
-    mouseDown = false; return;
-  }
-  if (!mouseDown) return; mouseDown = false; const p = norm(e); flushMove(); touch('up', p.x, p.y, mouseId);
+  if (gaming() && isMousePtr(e)) for (const m of ctrlsOf('mouse')) if (m.button === e.button && RS(m).down) tapUp(m);
+  const ent = ptrs.get(e.pointerId); if (!ent) return;
+  ptrs.delete(e.pointerId);
+  if (ent.kind === 'joy') { const s = RS(ent.ctrl); s.mouse = null; s.floatPtr = false; s.originX = s.originY = null; return; }
+  let p = e.type === 'pointercancel' ? null : norm(e);
+  if (ent.pts.length) { const q = ent.pts[ent.pts.length - 1]; touch('move', q.x, q.y, ent.id, false, { ts: T() }); ent.last = q; } // never lose the final position before the up
+  if (!p) p = ent.last;
+  if (ent.kind === 'look') RS(ent.ctrl).ptr = null;
+  touch('up', p.x, p.y, ent.id);
 }
-function flushMove() { if (pendingMove) { touch('move', pendingMove.x, pendingMove.y, mouseId); pendingMove = null; } }
 for (const el of [video, dcanvas]) {
   el.addEventListener('pointerdown', onPtrDown); el.addEventListener('pointermove', onPtrMove); el.addEventListener('pointerup', onPtrUp); el.addEventListener('pointercancel', onPtrUp);
   if ('onpointerrawupdate' in window) el.addEventListener('pointerrawupdate', onRaw);
@@ -1248,7 +1651,7 @@ for (const el of [video, dcanvas]) {
 let wheelBusy = false;
 async function wheel(e) {
   if (!S.mode) return;
-  if (S.desktop) {
+  if (pcMode()) {
     const p = norm(e); S.lastMouse = p;
     const d = wheelLines(e);
     mouseMsg({ a: 'wheel', dx: d.dx, dy: d.dy, x: p.x, y: p.y });
@@ -1268,10 +1671,10 @@ async function wheel(e) {
 /* ---------------- Key mapper runtime ---------------- */
 // camera: pointer-locked mouse movement drags a finger inside the region; near the edge it is lifted and re-placed at the anchor
 const lookCtrl = () => ctrlsOf('look')[0];
-function lookStart(c) { const s = RS(c); s.x = c.ax; s.y = c.ay; s.on = true; touch('down', s.x, s.y, pidOf(c)); }
-function lookEnd(c) { const s = RS(c); if (s.on) { touch('up', s.x, s.y, pidOf(c)); s.on = false; } s.pend = null; }
+function lookStart(c) { const s = RS(c); s.x = s.ix = c.ax; s.y = s.iy = c.ay; s.on = true; touch('down', s.x, s.y, pidOf(c)); }
+function lookEnd(c) { const s = RS(c); if (s.on) { touch('up', s.ix != null ? s.ix : s.x, s.iy != null ? s.iy : s.y, pidOf(c)); s.on = false; } s.pend = null; } // up at the last in-area point, never outside
 function lookMove(dx, dy) {
-  const c = lookCtrl(); if (!c || S.edit) return; const s = RS(c);
+  const c = lookCtrl(); if (!c || S.edit || ptrOf('look', c)) return; const s = RS(c); // a finger owns the camera: mouse-look / pad stay out
   if (!s.on) { if (performance.now() < (s.hold || 0)) return; lookStart(c); }
   const r = contentRect(), k = c.sens || 1.4;
   const dvx = dx * k / (r.width || 1), dvy = dy * k / (r.height || 1);
@@ -1284,15 +1687,16 @@ function lookMove(dx, dy) {
   }
   s.x += px; s.y += py;
   if (!inRegion(c, s)) { lookEnd(c); s.hold = performance.now() + 30; return; } // lift now, re-place >=30 ms later (APK needs the up to flush)
+  s.ix = s.x; s.iy = s.y;
   s.pend = { x: s.x, y: s.y };
 }
 function lookFlush() { const c = lookCtrl(); if (!c) return; const s = RS(c); if (s.pend && s.on) { touch('move', s.pend.x, s.pend.y, pidOf(c)); } if (s) s.pend = null; }
 function toggleLock() {
-  if (S.desktop) { if (document.pointerLockElement) document.exitPointerLock(); else video.requestPointerLock?.(); return; }
+  if (pcMode()) { if (document.pointerLockElement) document.exitPointerLock(); else video.requestPointerLock?.(); return; }
   if (!gaming()) return toast('Pointer lock is for the Gaming profile');
   if (document.pointerLockElement) document.exitPointerLock(); else video.requestPointerLock?.();
 }
-document.addEventListener('pointerlockchange', () => { S.lock = !!document.pointerLockElement; $('bLock').classList.toggle('on', S.lock); if (!S.lock) { S.pendingRel = null; const c = lookCtrl(); c && lookEnd(c); ctrlsOf('mouse').forEach(tapUp); } else toast(S.desktop ? 'Mouse captured — press Esc to release' : 'Mouse look on — press Esc to release'); });
+document.addEventListener('pointerlockchange', () => { S.lock = !!document.pointerLockElement; $('bLock').classList.toggle('on', S.lock); if (!S.lock) { S.pendingRel = null; const c = lookCtrl(); c && lookEnd(c); ctrlsOf('mouse').forEach(tapUp); } else toast(pcMode() ? 'Mouse captured. Press Esc to release' : 'Mouse look on. Press Esc to release'); });
 
 /* tap buttons */
 function setCls(c, on) { const el = layer.querySelector(`[data-id="${c.id}"]`); el && el.classList.toggle('p', on); }
@@ -1327,7 +1731,8 @@ function releaseAll() {
   for (const b of [...S.mouseBtns]) mouseMsg({ a: 'up', b, x: (S.lastMouse && S.lastMouse.x) || 0, y: (S.lastMouse && S.lastMouse.y) || 0 });
   S.mouseBtns.clear(); S.pendingMouse = S.pendingRel = null;
   layout.controls.forEach(c => { if (c.type === 'tap' || c.type === 'mouse') tapUp(c); else if (c.type === 'joy') joyStop(c); else if (c.type === 'look') lookEnd(c); });
-  if (mouseDown) { mouseDown = false; touch('up', 0, 0, mouseId); }
+  for (const ent of ptrs.values()) { if (ent.kind === 'plain') touch('up', ent.last.x, ent.last.y, ent.id); else if (ent.kind === 'look') { RS(ent.ctrl).ptr = null; touch('up', ent.last.x, ent.last.y, ent.id); } }
+  ptrs.clear();
 }
 function inSiteField(el) {
   if (!el) return false;
@@ -1339,11 +1744,12 @@ function inSiteField(el) {
 // Site shortcuts are Alt+key only (ChromeOS does not reserve Alt+R/P/M/B/`; Shift+Alt+M and Search+Alt+M are OS-level, which we don't use).
 // In Desktop mode they become Ctrl+Alt+key so Alt+letter reaches the desktop.
 const SITE_SHORTCUTS = { KeyR: cycleRot, KeyB: toggleBlackout, KeyP: togglePip, KeyM: toggleAudio, Backquote: toggleLock };
-const shortcutMod = e => S.desktop ? (e.altKey && e.ctrlKey && !e.metaKey && !e.shiftKey) : (e.altKey && !e.ctrlKey && !e.metaKey);
+const shortcutMod = e => pcMode() ? (e.altKey && e.ctrlKey && !e.metaKey && !e.shiftKey) : (e.altKey && !e.ctrlKey && !e.metaKey);
 const isSiteShortcut = e => shortcutMod(e) && !!SITE_SHORTCUTS[e.code];
 function sendKey(a, e) {
   const o = { t: 'key', a, code: e.code, key: e.key };
-  if (S.desktop) { o.ctrl = !!e.ctrlKey; o.alt = !!e.altKey; o.shift = !!e.shiftKey; o.meta = !!e.metaKey; }
+  if (S.hid) { o.down = a === 'down'; o.repeat = !!e.repeat; }
+  if (pcMode()) { o.ctrl = !!e.ctrlKey; o.alt = !!e.altKey; o.shift = !!e.shiftKey; o.meta = !!e.metaKey; }
   else if (e.ctrlKey) o.ctrl = true;
   sendInput(o);
   if (a === 'down') S.pressed.add(e.code); else S.pressed.delete(e.code);
@@ -1365,9 +1771,9 @@ window.addEventListener('keydown', e => {
   if (!S.mode) return;
   if (isSiteShortcut(e)) { e.preventDefault(); if (!e.repeat) SITE_SHORTCUTS[e.code](); return; }
   if (S.edit) return;
-  if (e.key === 'Escape' && !(S.desktop && isFs())) return; // browser exits pointer lock / fullscreen (Keyboard Lock captures Esc in fullscreen Desktop mode)
+  if (e.key === 'Escape' && !(pcMode() && isFs())) return; // browser exits pointer lock / fullscreen (Keyboard Lock captures Esc in fullscreen Desktop mode)
   e.preventDefault();
-  if (gaming() && !S.desktop && !e.metaKey && !e.altKey) {
+  if (gaming() && !pcMode() && !e.metaKey && !e.altKey) {
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { shift = true; if (!isMapped(e.code)) return; }
     if (isMapped(e.code)) {
       heldKeys.add(e.code);
@@ -1376,14 +1782,14 @@ window.addEventListener('keydown', e => {
       return;
     }
   }
-  if (!S.desktop && S.profile === 'productivity' && e.ctrlKey && e.key.toLowerCase() === 'v') { sendClip(); return; }
+  if (!pcMode() && S.profile === 'productivity' && e.ctrlKey && e.key.toLowerCase() === 'v') { sendClip(); return; }
   sendKey('down', e);
 });
 window.addEventListener('keyup', e => {
   if (!S.mode || inSiteField(e.target) || $('dlg').open) return;
-  if (isSiteShortcut(e) || (e.key === 'Escape' && !(S.desktop && isFs()))) return;
+  if (isSiteShortcut(e) || (e.key === 'Escape' && !(pcMode() && isFs()))) return;
   if (S.edit) return; e.preventDefault();
-  if (gaming() && !S.desktop) {
+  if (gaming() && !pcMode()) {
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { shift = false; if (!isMapped(e.code)) return; }
     if (isMapped(e.code)) {
       heldKeys.delete(e.code);
@@ -1395,6 +1801,7 @@ window.addEventListener('keyup', e => {
   sendKey('up', e);
 });
 window.addEventListener('blur', () => S.mode && releaseAll());
+window.addEventListener('online', () => { if (S.reconn && S.sig && S.sig.repair) S.sig.repair(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' && S.mode) releaseAll(); });
 
 /* joysticks: WASD / arrows (or a floating / on-screen stick) → down at the centre, then
@@ -1417,13 +1824,11 @@ function joyVec(c) {
   const m = Math.hypot(x, y); if (!m) return { x: 0, y: 0 };
   const mag = shift ? 1 : (c.mag || 1); return { x: x / m * mag, y: y / m * mag }; // diagonals normalized; Shift = full deflection
 }
-function floatJoyMove(e) {
-  const fj = ctrlsOf('joy').find(c => RS(c).floatPtr); if (!fj) return false;
+function floatJoyMove(fj, e) {
   const s = RS(fj), p = norm(e), { vw, vh } = nativeSize(), { rx, ry } = joyRadii(fj, vw, vh);
   let x = (p.x - (s.originX ?? fj.x)) / (rx || 1), y = (p.y - (s.originY ?? fj.y)) / (ry || 1);
   const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
   s.mouse = { x, y };
-  return true;
 }
 function joyTick(c) {
   const s = RS(c), v = joyVec(c), { vw, vh } = nativeSize(), { rx, ry } = joyRadii(c, vw, vh), pid = pidOf(c);
@@ -1460,6 +1865,7 @@ function joyStop(c) {
   const s = RS(c); if (s.active) { touch('up', s.cx, s.cy, pidOf(c)); s.active = false; }
   s.lx = s.ly = s.gx = s.gy = s.ox = s.oy = s.originX = s.originY = null;
   s.ramp = 0; s.lastSend = 0; s.floatPtr = false; s.mouse = null; s.pad = null;
+  for (const [k, p] of ptrs) if (p.kind === 'joy' && p.ctrl === c) ptrs.delete(k);
   const k = layer.querySelector(`[data-id="${c.id}"] i`); if (k) k.style.transform = 'translate(-50%,-50%)';
 }
 
@@ -1494,8 +1900,8 @@ function renderLayout() {
       if (S.edit) { e.stopPropagation(); e.preventDefault(); select(c); return dragCtrl(c, el, e, e.target.classList.contains('rh') ? 'size' : 'move'); }
       if (c.type === 'look') return;
       e.stopPropagation(); e.preventDefault();
-      if (c.type === 'tap') { tapDown(c); const up = () => { tapUp(c); window.removeEventListener('pointerup', up); }; window.addEventListener('pointerup', up); }
-      else if (c.type === 'joy') onScreenStick(c, el);
+      if (c.type === 'tap') { tapDown(c); const pid = e.pointerId; const up = ev => { if (ev.pointerId !== pid) return; tapUp(c); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); }; window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up); }
+      else if (c.type === 'joy') onScreenStick(c, el, e);
     });
     if (S.edit) { const h = document.createElement('b'); h.className = 'rh'; el.appendChild(h); }
   });
@@ -1506,19 +1912,22 @@ function placeEl(c, el) {
   if (c.type === 'look') Object.assign(el.style, { left: c.x0 * 100 + '%', top: c.y0 * 100 + '%', width: (c.x1 - c.x0) * 100 + '%', height: (c.y1 - c.y0) * 100 + '%' });
   else { el.style.left = c.x * 100 + '%'; el.style.top = c.y * 100 + '%'; }
 }
-function onScreenStick(c, el) {
-  const r = el.getBoundingClientRect(), s = RS(c);
+function onScreenStick(c, el, e0) {
+  const r = el.getBoundingClientRect(), s = RS(c), pid = e0.pointerId; // this stick follows only the finger that touched it
   const mv = ev => {
+    if (ev.pointerId !== pid) return;
     const R = r.width / 2; let vx = (ev.clientX - r.left - R) / R, vy = (ev.clientY - r.top - R) / R; const m = Math.hypot(vx, vy); if (m > 1) { vx /= m; vy /= m; }
     let x, y; switch (effectiveRot()) { case 90: x = vy; y = -vx; break; case 180: x = -vx; y = -vy; break; case 270: x = -vy; y = vx; break; default: x = vx; y = vy; }
     s.mouse = { x, y };
   };
-  const up = () => { s.mouse = null; window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
-  window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+  const up = ev => { if (ev.pointerId !== pid) return; s.mouse = null; window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+  window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
 }
 function dragCtrl(c, el, e0, mode) {
   const p0 = norm(e0), start = JSON.parse(JSON.stringify(c)), { vw, vh } = nativeSize();
+  const pid = e0.pointerId;
   const mv = ev => {
+    if (ev.pointerId !== pid) return;
     const p = norm(ev);
     if (mode === 'size') {
       if (c.type === 'look') { c.x1 = clamp(p.x, c.x0 + .05); c.y1 = clamp(p.y, c.y0 + .05); c.ax = clamp(c.ax, c.x0, c.x1); c.ay = clamp(c.ay, c.y0, c.y1); }
@@ -1530,8 +1939,8 @@ function dragCtrl(c, el, e0, mode) {
     }
     placeEl(c, el); positionLayer();
   };
-  const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); saveMaps(); };
-  window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+  const up = ev => { if (ev.pointerId !== pid) return; window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); saveMaps(); };
+  window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
 }
 function select(c) { S.sel = c.id; layer.querySelectorAll('.sel').forEach(x => x.classList.remove('sel')); layer.querySelector(`[data-id="${c.id}"]`)?.classList.add('sel'); inspect(); }
 function delSel() { layout.controls = layout.controls.filter(c => c.id !== S.sel); S.sel = null; saveMaps(); maps.list[maps.active] = layout; renderLayout(); inspect(); }
@@ -1552,7 +1961,7 @@ function inspect() {
   lab.onchange = () => renderLayout();
   const typeName = { tap: 'Tap button', joy: 'Joystick', look: 'Camera area', mouse: 'Mouse click' }[c.type];
   const title = document.createElement('b'); title.textContent = typeName;
-  row(title, lab, btn('🗑 Delete', delSel));
+  row(title, lab, btn('Delete', delSel));
   const chk = (t, v, f) => { const l = document.createElement('label'); const i = document.createElement('input'); i.type = 'checkbox'; i.checked = v; i.onchange = () => { f(i.checked); saveMaps(); renderLayout(); }; l.append(i, ' ' + t); return l; };
   if (c.type === 'tap') row(btn(S.assign === c ? 'Press a key… (Esc cancels)' : 'Key: ' + keyLabel(c.code) + ' — change', () => { S.assign = c; inspect(); }));
 
@@ -1584,7 +1993,7 @@ function inspect() {
   if (c.type === 'look') {
     const r = document.createElement('input'); r.type = 'range'; r.min = .2; r.max = 4; r.step = .1; r.value = c.sens; r.oninput = () => { c.sens = +r.value; saveMaps(); sv.textContent = (+r.value).toFixed(1) + '×'; };
     const sv = document.createElement('span'); sv.textContent = (+c.sens).toFixed(1) + '×'; const l = document.createElement('label'); l.append('Sensitivity ', r, sv); row(l);
-    row(btn('Click 🖱 (or Alt+`) in-game to lock the mouse; Esc releases', () => {}));
+    row(btn('Click the picture (or press Alt+`) in-game to lock the mouse; Esc releases', () => {}));
     box.lastChild.firstChild.disabled = true;
   }
 }
@@ -1593,7 +2002,7 @@ function refreshProfiles() {
   Object.keys(maps.list).forEach(n => { const o = document.createElement('option'); o.value = o.textContent = n; sel.appendChild(o); }); sel.value = maps.active;
   const ps = $('mpPreset'); ps.innerHTML = '<option value="">Add preset…</option>'; Object.keys(PRESETS).forEach(n => { const o = document.createElement('option'); o.value = o.textContent = n; ps.appendChild(o); });
 }
-function useProfile(name) { releaseAll(); maps.active = name; layout = maps.list[name]; saveMaps(); S.sel = null; S.assign = null; S.assignPad = null; S.assignPadIgnore = null; renderLayout(); refreshProfiles(); inspect(); syncPadTouchUI(); }
+function useProfile(name) { releaseAll(); pidMap.clear(); maps.active = name; layout = maps.list[name]; saveMaps(); S.sel = null; S.assign = null; S.assignPad = null; S.assignPadIgnore = null; renderLayout(); refreshProfiles(); inspect(); syncPadTouchUI(); }
 function syncPadTouchUI() { const el = $('mpPadTouch'); if (el) el.checked = !!(layout && layout.padToTouch); }
 function uniqueName(n) { n = (n || 'Profile').trim().slice(0, 30) || 'Profile'; let k = n, i = 2; while (maps.list[k]) k = n + ' ' + i++; return k; }
 $('mpProfile').onchange = e => useProfile(e.target.value);
@@ -1620,6 +2029,7 @@ $('mpDone').onclick = () => S.edit && toggleEdit();
 refreshProfiles();
 function toggleEdit() {
   if (S.mode !== 'rtc') return toast('Layout editor is for WebRTC sessions');
+  if (S.hid) return toast('Turn off PC input to edit the touch layout');
   S.edit = !S.edit; releaseAll(); S.assign = null; S.sel = null; renderLayout(); $('bEdit').classList.toggle('on', S.edit); $('mapper').hidden = !S.edit; inspect();
   if (!S.edit) { saveMaps(); toast('Layout saved'); }
   else if (!gaming()) toast('Preview — switch to the Gaming profile to use the layout');
@@ -1723,17 +2133,21 @@ window.addEventListener('gamepadconnected', e => S.mode && toast('Gamepad: ' + e
 
 /* ---------------- Main loop ---------------- */
 function startLoops() {
-  cancelAnimationFrame(S.raf);
-  const loop = () => {
+  cancelAnimationFrame(S.raf); clearInterval(S.tickT);
+  const run = () => {
     if (!S.mode) return;
-    flushMove(); flushMouse();
-    pollPad();
-    if (gaming() && !S.edit) ctrlsOf('joy').forEach(joyTick);
-    lookFlush();
-    if (S.mode === 'lan' && S.lan) { /* fps counter */ const n = performance.now(); if (!S.lanT || n - S.lanT > 1000) { $('oFps').textContent = S.lan.frames || 0; S.lan.frames = 0; S.lanT = n; $('oLat').textContent = '–'; $('oCodec').textContent = 'H.264'; $('oBr').textContent = '–'; } }
-    S.raf = requestAnimationFrame(loop);
+    const n = performance.now(); if (n - S.lastTickAt < 3) return; S.lastTickAt = n;
+    if (n - S.lastSlow >= 12) {
+      S.lastSlow = n;
+      guard('pad', pollPad);
+      guard('joy', () => { if (gaming() && !S.edit) ctrlsOf('joy').forEach(joyTick); });
+      guard('lan', () => { if (S.mode === 'lan' && S.lan) { if (!S.lanT || n - S.lanT > 1000) { $('oFps').textContent = S.lan.frames || 0; S.lan.frames = 0; S.lanT = n; $('oLat').textContent = '–'; $('oCodec').textContent = 'H.264'; $('oBr').textContent = '–'; } } });
+    }
+    guard('flush', () => { flushPtrs(); flushMouse(); lookFlush(); });
   };
+  const loop = () => { run(); if (S.mode) S.raf = requestAnimationFrame(loop); };
   S.raf = requestAnimationFrame(loop);
+  S.tickT = setInterval(run, 8); // 125 Hz even when rAF is throttled (fullscreen on some browsers, PiP window, background tab)
 }
 
 /* ---------------- Home UI: devices, QR, code boxes ---------------- */
@@ -1771,7 +2185,8 @@ function renderDevices() {
   if (!list.length) { el.innerHTML = '<p class="muted small">No devices yet. Paired phones appear here.</p>'; return; }
   list.forEach((d, i) => {
     const row = document.createElement('div'); row.className = 'dev';
-    row.innerHTML = `<div><b></b><span></span></div><div class="b"><button class="small">Connect</button><button class="small ghost">✕</button></div>`;
+    row.innerHTML = `<div><b></b><span></span></div><div class="b"><button class="small">Connect</button><button class="small ghost" aria-label="Forget this device"><span class="ico" data-icon="close"></span></button></div>`;
+    hydrateIcons(row);
     row.querySelector('b').textContent = d.name; row.querySelector('span').textContent = (d.kind === 'lan' ? `LAN ${d.host}:${d.port}` : `Code ${d.code}`) + ' · ' + new Date(d.ts).toLocaleDateString();
     const [c, x] = row.querySelectorAll('button');
     c.onclick = () => { S.profile = d.profile || 'desktop'; $('profileSel').value = S.profile; if (d.orient) setOrient(d.orient, true); d.kind === 'lan' ? startLan(d.host, d.port, d.fp) : startRtc(d.code); };
@@ -1807,7 +2222,7 @@ function sizePipWindow() {
 }
 function pipBtnState(on) {
   const b = $('bPip');
-  if (b) { b.classList.toggle('on', !!on); b.lastChild && (b.lastChild.nodeType === 3) && (b.lastChild.textContent = on ? ' Pop in' : ' Pop out'); }
+  if (b) { b.classList.toggle('on', !!on); const l = b.querySelector('.mlabel'); if (l) l.textContent = on ? 'Pop in' : 'Pop out'; }
 }
 async function togglePip() {
   if ((S.pipWin && !S.pipWin.closed) || document.pictureInPictureElement) return closePip();
@@ -1849,7 +2264,7 @@ function setupDocPip(win) {
   bar.style.cssText = 'position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:2;display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center;background:#14161dee;border:1px solid #262a36;border-radius:12px;padding:6px';
   bar.innerHTML = '<div class="seg compact pip-orient" role="radiogroup" aria-label="Orientation">' +
     '<button type="button" data-orient="auto">Auto</button><button type="button" data-orient="portrait">Portrait</button><button type="button" data-orient="landscape">Landscape</button></div>' +
-    '<button type="button" id="pipRot">↻</button><button type="button" id="pipClose">Pop in</button>';
+    '<button type="button" id="pipRot" aria-label="Rotate">' + iconHTML('rotate') + '</button><button type="button" id="pipClose">Pop in</button>';
   wrap.appendChild(bar);
   const surf = $('surf');
   const home = surf.parentElement;
@@ -1917,7 +2332,7 @@ function closePip(quiet) {
 
 /* session bar */
 $('btnRetry').onclick = () => { const c = S.code; if (c) go(c); }; $('btnCancel').onclick = endSession;
-$('bEnd').onclick = endSession; $('bShot').onclick = screenshot; $('bRec').onclick = toggleRec; $('bClip').onclick = sendClip; $('bAudio').onclick = toggleAudio;
+$('bEnd').onclick = endSession; $('bShot').onclick = screenshot; $('bTouchReset').onclick = () => { resetTouch(); setMenu(false); }; $('touchChip').onclick = resetTouch; $('bRec').onclick = toggleRec; $('bClip').onclick = sendClip; $('bAudio').onclick = toggleAudio;
 if ($('bPrev')) $('bPrev').onclick = () => sendMedia('prev');
 if ($('bPlay')) $('bPlay').onclick = () => sendMedia('playpause');
 if ($('bNext')) $('bNext').onclick = () => sendMedia('next');
@@ -1926,7 +2341,7 @@ if ($('soundPrompt')) $('soundPrompt').onclick = () => { setAudio(true); tryPlay
 applyAudio();
 $('bFile').onclick = () => $('fileIn').click(); $('fileIn').onchange = e => e.target.files[0] && sendFile(e.target.files[0]);
 $('bFull').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('stage').requestFullscreen?.();
-$('bLock').onclick = toggleLock; $('bEdit').onclick = toggleEdit; $('bRot').onclick = cycleRot; $('bBlack').onclick = toggleBlackout; $('bLow').onclick = () => { S.lowLat = !S.lowLat; store.set('lowLat', S.lowLat); applyLatency(); toast(S.lowLat ? 'Low-latency mode' : 'Quality mode (smoother)'); }; $('bRoot').onclick = () => { $('rootPanel').hidden = !$('rootPanel').hidden; };
+$('bLock').onclick = toggleLock; $('bEdit').onclick = toggleEdit; $('bRot').onclick = cycleRot; $('bBlack').onclick = toggleBlackout; $('bLow').onclick = () => { S.lowLat = !S.lowLat; store.set('lowLat', S.lowLat); applyLatency(); sendQuality(); toast(S.lowLat ? 'Low-latency mode' : 'Smooth mode'); }; $('bRoot').onclick = () => { $('rootPanel').hidden = !$('rootPanel').hidden; };
 if ($('bDesk')) $('bDesk').onclick = toggleDesktop;
 if ($('bCursor')) $('bCursor').onclick = toggleLocalCursor;
 applyLatency(); $('bPip').onclick = togglePip;
@@ -1938,24 +2353,30 @@ $('bOverlay').onclick = () => { $('overlay').hidden = !$('overlay').hidden; $('b
 $('bPad').onclick = () => { $('vpad').hidden = !$('vpad').hidden; $('bPad').classList.toggle('on', !$('vpad').hidden); };
 ['bPreset', 'bFps', 'bRes'].forEach(id => $(id).onchange = sendQuality);
 function isFs() { return !!document.fullscreenElement && (document.fullscreenElement === $('stage') || ($('stage') && $('stage').contains(document.fullscreenElement))); }
+const menuEl = $('menu');
+const menuOpen = () => !!menuEl && !menuEl.hidden;
+let barHover = false;
 function hideBar() {
-  if (!isFs()) return;
-  const bar = $('bar'), handle = $('barHandle');
-  if ((bar && bar.matches(':hover')) || (handle && handle.matches(':hover'))) { S.barT = setTimeout(hideBar, 2000); return; }
-  if (bar) bar.classList.remove('show');
-}
-function showBar(autoHide) {
   const bar = $('bar'); if (!bar) return;
-  bar.classList.add('show');
+  if (menuOpen() || barHover) { S.barT = setTimeout(hideBar, 2000); return; }
+  bar.classList.add('idle'); const h = $('barHandle'); if (h) h.hidden = false;
+}
+function showBar(auto) {
+  const bar = $('bar'); if (!bar) return;
+  bar.classList.remove('idle'); const h = $('barHandle'); if (h) h.hidden = true;
   clearTimeout(S.barT);
-  if (autoHide && isFs()) S.barT = setTimeout(hideBar, 2000);
+  if (auto !== false) S.barT = setTimeout(hideBar, 2000); // slim bar fades out after 2 s idle, windowed or fullscreen
+}
+function setMenu(open) {
+  if (!menuEl) return;
+  menuEl.hidden = !open; const m = $('bMore'); m.classList.toggle('on', open); m.setAttribute('aria-expanded', String(open));
+  if (open) { showBar(false); const d = $('diagText'); if (d && $('diagBox') && $('diagBox').open) d.value = diagReport(); } else showBar(true);
 }
 function syncBarMode() {
-  const fs = isFs(), stage = $('stage'), handle = $('barHandle');
+  const fs = isFs(), stage = $('stage');
   if (stage) stage.classList.toggle('fs', fs);
-  if (handle) handle.hidden = !fs;
-  if (!fs) { const bar = $('bar'); if (bar) bar.classList.remove('show'); clearTimeout(S.barT); }
-  else showBar(true);
+  btnIcon('bFull', fs ? 'fullscreen-exit' : 'fullscreen');
+  showBar(true);
   applyRotation();
   syncKeyboardLock();
   if (S.desktop) maybeResendDesktop();
@@ -1963,15 +2384,45 @@ function syncBarMode() {
 document.addEventListener('fullscreenchange', syncBarMode);
 window.addEventListener('resize', () => { applyRotation(); if (S.desktop) maybeResendDesktop(); });
 const stage = $('stage');
-stage.addEventListener('mousemove', e => {
-  if (!isFs()) return;
-  const view = $('view') || stage;
-  const top = view.getBoundingClientRect().top;
-  if (e.clientY - top <= 10) showBar(true);
-});
+const nearTop = e => e.clientY - stage.getBoundingClientRect().top <= 72;
+stage.addEventListener('pointermove', e => { if (nearTop(e) && !document.pointerLockElement) showBar(true); }, { passive: true });
+stage.addEventListener('pointerdown', e => { if (nearTop(e) && !document.pointerLockElement) showBar(true); }, { passive: true });
 const barEl = $('bar');
-if (barEl) barEl.addEventListener('mousemove', () => { if (isFs()) showBar(true); });
-if ($('barHandle')) $('barHandle').onclick = e => { e.stopPropagation(); if ($('bar').classList.contains('show')) hideBar(); else showBar(true); };
+if (barEl) {
+  barEl.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') barHover = true; showBar(true); });
+  barEl.addEventListener('pointerleave', () => { barHover = false; showBar(true); });
+  barEl.addEventListener('pointermove', () => showBar(true), { passive: true });
+}
+if ($('barHandle')) $('barHandle').onclick = e => { e.stopPropagation(); showBar(true); };
+$('bMore').onclick = () => setMenu(!menuOpen());
+document.addEventListener('pointerdown', e => { if (menuOpen() && !$('bar').contains(e.target)) setMenu(false); }, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && menuOpen()) setMenu(false); }, true);
+if ($('bHid')) $('bHid').onclick = toggleHid;
+function setBadge(on) { S.badge = !!on; store.set('badge', S.badge); const b = $('perfBadge'); if (b) b.hidden = !S.badge; if ($('bBadge')) $('bBadge').classList.toggle('on', S.badge); updateStatsBadge(); }
+if ($('bBadge')) $('bBadge').onclick = () => setBadge(!S.badge);
+setBadge(S.badge);
+function diagReport() {
+  const pc = S.pc;
+  return ['RemotePlay ' + APP_VERSION, navigator.userAgent,
+    'mode ' + S.mode + ' up ' + S.up + ' reconnecting ' + !!S.reconn + ' stale ' + S.stale,
+    'pc ' + (pc ? pc.connectionState + '/' + pc.iceConnectionState : '-') + ' dc ' + (S.dc ? S.dc.readyState : '-') + ' fast ' + (S.fast ? S.fast.readyState : '-'),
+    'last ka ' + (S.kaSeen ? Math.round(performance.now() - S.lastKa) + ' ms ago' : 'never') + ' net ' + (S.net || '-'),
+    'picture ' + S.vw + 'x' + S.vh + ' pc-input ' + S.hid + ' desktop ' + S.desktop + ' codecHw ' + JSON.stringify(S.codecHw || {}), '---'].concat(DIAG.log).join('\n');
+}
+if ($('diagBox')) $('diagBox').addEventListener('toggle', () => { if ($('diagBox').open) $('diagText').value = diagReport(); });
+if ($('diagCopy')) $('diagCopy').onclick = async () => {
+  const t = diagReport(); $('diagText').value = t;
+  try { await navigator.clipboard.writeText(t); toast('Diagnostics copied'); } catch { $('diagText').select(); try { document.execCommand('copy'); toast('Diagnostics copied'); } catch { toast('Select the text and copy it'); } }
+};
+/* quality picker */
+(function initQuality() {
+  const q = $('bQuality'), m = $('bBitrate'); if (!q || !m) return;
+  q.value = store.get('qsel', 'auto'); if (q.value !== store.get('qsel', 'auto')) q.value = 'auto';
+  m.value = String(store.get('mbps', 0)); if (m.value !== String(store.get('mbps', 0))) m.value = '0';
+  q.onchange = () => { store.set('qsel', q.value); S.fpsUser = false; sendQuality(); };
+  m.onchange = () => { store.set('mbps', +m.value); sendQuality(); };
+  $('bFps').addEventListener('change', () => { S.fpsUser = true; });
+})();
 stage.addEventListener('dragover', e => { e.preventDefault(); $('drop').hidden = false; });
 stage.addEventListener('dragleave', () => $('drop').hidden = true);
 stage.addEventListener('drop', e => { e.preventDefault(); $('drop').hidden = true; [...e.dataTransfer.files].forEach(sendFile); });
@@ -1986,10 +2437,10 @@ function initRelease() {
   const v = $('ver'); if (v) v.textContent = 'v' + APP_VERSION;
   document.querySelectorAll('[data-apk]').forEach(a => { a.href = APK_URL; a.rel = 'noopener'; });
 }
-initRelease(); showDesktopBtn(); syncFitUI(); refreshShortcutTitles();
+initRelease(); showDesktopBtn(); showHidBtn(); syncFitUI(); refreshShortcutTitles(); refreshDesktopUi();
 function badge() { $('sigBadge').textContent = LOCAL_MODE ? 'Local mode: signaling via this phone, no internet needed' : settings.sig === 'own' ? 'Signaling: own server' : 'Signaling: public relay (ntfy)'; }
 badge(); drawQr(); renderDevices();
 // codecs info for debugging
-if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect, pictureRect, get layout() { return layout; }, maps, lookMove, releaseAll, setRootCaps, onPhoneMsg, hasRoot, rootSet, useProfile, PRESETS, sanitizeProfile, connType, Signal, LOCAL_MODE, iceServers, inSiteField, SITE_SHORTCUTS, isSiteShortcut, shortcutMod, shortcutHint, setDesktopCaps, toggleDesktop, requestDesktop, applyDesktop, onDisplayReply, FORCE_DESKTOP, mouseMsg, flushMouse, desktopSize, targetDesktopSize, maybeResendDesktop, effectiveFit, setFit, stageSize, joyRadii, joyTick, pollPad, deadStick, padToTouchOn };
+if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect, pictureRect, get layout() { return layout; }, maps, lookMove, releaseAll, setRootCaps, onPhoneMsg, hasRoot, rootSet, useProfile, PRESETS, sanitizeProfile, connType, Signal, LOCAL_MODE, iceServers, inSiteField, SITE_SHORTCUTS, isSiteShortcut, shortcutMod, shortcutHint, setDesktopCaps, toggleDesktop, requestDesktop, ptrs, touch, pidOf, setMenu, showBar, hideBar, ackedSend, ackDone, diag, DIAG, onDrop, resumeSession, qualityMessage, rankCodecs, preferCodecs, hwDecodable, requestHid, applyHid, toggleHid, setHidCaps, onInputReply, applyLatency, sendQuality, flushPtrs, queueMouse, pcMode, checkStale, setBadge, updateStatsBadge, updateTouchChip, resetTouch, onScreenStick, floatJoyMove, lookEnd, sendInput, applyAudio, setAudio,  applyDesktop, onDisplayReply, FORCE_DESKTOP, mouseMsg, flushMouse, desktopSize, targetDesktopSize, maybeResendDesktop, effectiveFit, setFit, stageSize, joyRadii, joyTick, pollPad, deadStick, padToTouchOn };
 const pc = params.get('code');
 if (/^\d{6}$/.test(pc || '')) { boxes.forEach((b, i) => b.value = pc[i]); setTimeout(() => go(pc), 300); try { history.replaceState(null, '', location.pathname); } catch {} }

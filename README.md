@@ -36,7 +36,7 @@ Tests: `cd server && node test.js` (pairs two ws clients); `node ntfy-e2e.js` / 
 3. The phone creates a WebRTC offer, the browser answers, ICE (STUN) connects them peer-to-peer; the `input` data channel carries touch/key/gamepad/quality/stats. Media + data are DTLS encrypted end-to-end. Paired devices are saved in localStorage for one-click reconnect (codes are per session, so the phone must show the same code).
 
 ## Features
-Pairing + QR, fullscreen mirror, mouse→touch (drag = touch, right-click = Back, middle = Home, wheel = scroll gesture), keyboard passthrough, Gamepad API + on-screen gamepad, audio toggle, live quality/FPS/resolution, record (MediaRecorder), screenshot, perf overlay (FPS, latency≈RTT/2+jitter buffer, bitrate, codec, phone temp/battery), profiles (Desktop / Gaming / Productivity), clipboard + drag-and-drop file transfer, **Orientation (Auto / Portrait / Landscape, also on the pairing screen), Pop out / Picture-in-Picture, Gaming default layout** (WASD joystick, Shift sprint, Space jump, E/F/R/Q buttons, right-half mouse camera, pointer-lock mouse-look, editable ✏️; right-click ✏️ to reset), Direct LAN mode for RemotePhone-style apps.
+Pairing + QR, fullscreen mirror, mouse→touch (drag = touch, right-click = Back, middle = Home, wheel = scroll gesture), keyboard passthrough, Gamepad API + on-screen gamepad, audio toggle, live quality/FPS/resolution, record (MediaRecorder), screenshot, perf overlay (FPS, latency≈RTT/2+jitter buffer, bitrate, codec, phone temp/battery), profiles (Desktop / Gaming / Productivity), clipboard + drag-and-drop file transfer, **Orientation (Auto / Portrait / Landscape, also on the pairing screen), Pop out / Picture-in-Picture, Gaming default layout** (WASD joystick, Shift sprint, Space jump, E/F/R/Q buttons, right-half mouse camera, pointer-lock mouse-look, editable pencil icon; right-click pencil icon to reset), Direct LAN mode for RemotePhone-style apps.
 
 ## Network requirements
 * Same Wi-Fi: lowest latency. Internet: needs STUN reachability; symmetric NAT/cellular usually needs a **TURN** server (Settings → TURN). Expect higher latency.
@@ -66,4 +66,16 @@ Plain keys go to the phone (or the key mapper) while connected. Site shortcuts a
 Matches APK 1.3.0. Local/wired mode uses plain `http://<gateway-IP>:8765/` (WebSocket `/ws` then `/`, `ws`/`wss` follows the page scheme). Root fallback labels for `screenoff`, `input`, `gamepad`, `audio`, `noprompt`, `autosetup`, `refresh`, `perf`. Test: `server/local-mode-e2e.js`.
 
 ## 1.2.0 notes
-Key mapper (✏️ in the toolbar, Gaming profile), ICE-type badge, low-latency toggle (⚡), local/offline mode and Root panel — see `PROTOCOL.md` §6. Tests: `server/keymapper-e2e.js`, `server/ntfy-fallback-e2e.js`, `server/toolbar-hit-e2e.js`.
+Key mapper (pencil icon in the toolbar, Gaming profile), ICE-type badge, low-latency toggle (lightning icon), local/offline mode and Root panel — see `PROTOCOL.md` §6. Tests: `server/keymapper-e2e.js`, `server/ntfy-fallback-e2e.js`, `server/toolbar-hit-e2e.js`.
+
+
+## 1.4.0
+
+* Minimal redesign: near-black, one accent, system font. The connect screen is a logo, a big code input and Connect; QR/host, LAN, wired, orientation and settings live under "More ways to connect". In a stream a slim floating icon bar hides after 2 s idle (and in fullscreen); everything else is in the labeled "more" menu with shortcut hints.
+* Multi-touch fixes: one finger is bound to exactly one control for its whole stroke (per `pointerId`); a camera finger can no longer move the joystick. Per-stroke `seq` on touch messages. See PROTOCOL.md section 7.
+* PC input (hid) toggle, keepalive and automatic reconnect, quality picker (720p / 1080p / 1440p / Native / 1080p120, bitrate cap), smooth vs low-latency receive, hardware-aware codec choice, richer stats badge, diagnostics panel (more menu), Reset touch.
+* Tests: `server/*-e2e.js` (run each with `NODE_PATH=/tmp/node_modules node server/<name>.js`; new: `multitouch`, `hid`, `drag`, `reconnect`, `quality`).
+
+### Icons
+
+All icons are [Lucide](https://lucide.dev) (ISC license, see `LUCIDE-LICENSE`), inlined at build time from `lucide-static@1.87.0` by `build-icons.py` into `web/icons-data.js`. Nothing is loaded from a CDN at runtime. To use your own icon, put a same-named `.svg` or `.png` in `user-icons/` (see `user-icons/README.md`) and rebuild; the override wins. Run `python3 build-icons.py --refresh` to re-fetch Lucide.
