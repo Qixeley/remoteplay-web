@@ -48,6 +48,26 @@ const sentOf = (page, f) => page.evaluate(f => window.__log.filter(f ? m => m.t 
   ok(mice.some(m => m.a === 'down' && m.b === 0) && mice.some(m => m.a === 'up' && m.b === 0) && mice.some(m => m.a === 'move' && m.ts != null), 'mouse down/up/move are desktop-style {t:mouse} messages');
   ok(mice.some(m => m.a === 'down' && m.b === 2) && mice.some(m => m.a === 'wheel'), 'right button and wheel are sent as mouse messages (no BrowserBack key)');
   ok(!(await sentOf(page, 'key')).some(k => k.code === 'BrowserBack'), 'right click does not become the Back key in hid mode');
+  // pointer lock reports clientX/Y as the element center — down/up/wheel must omit x/y so the phone does not abs-move there
+  await page.evaluate(() => {
+    window.__log.length = 0;
+    const v = document.getElementById('video');
+    Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => v });
+    window.__rp.S.lock = true;
+    const r = v.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const ev = (type, btn) => v.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', button: btn, buttons: type === 'pointerdown' ? 1 : 0, clientX: cx, clientY: cy }));
+    ev('pointerdown', 0); ev('pointerup', 0);
+    v.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 16, deltaMode: 1, clientX: cx, clientY: cy }));
+  });
+  await H.frames(page, 2);
+  const lockedMice = await sentOf(page, 'mouse');
+  ok(lockedMice.some(m => m.a === 'down' && m.b === 0 && m.x == null && m.y == null)
+    && lockedMice.some(m => m.a === 'up' && m.b === 0 && m.x == null && m.y == null),
+    'while pointer-locked, mouse down/up omit x/y (lock reports the element center)');
+  ok(lockedMice.some(m => m.a === 'wheel' && m.x == null && m.y == null && m.dy != null),
+    'while pointer-locked, wheel omits x/y');
+  await page.evaluate(() => { delete document.pointerLockElement; window.__rp.S.lock = false; window.__rp.S.lockIgnore = 0; });
   // site shortcuts become Ctrl+Alt+key
   ok(await page.evaluate(() => window.__rp.shortcutHint()) === 'Ctrl+Alt+', 'site shortcuts show Ctrl+Alt+ in hid mode');
   await page.evaluate(() => { window.__log.length = 0; });

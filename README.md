@@ -69,6 +69,10 @@ Matches APK 1.3.0. Local/wired mode uses plain `http://<gateway-IP>:8765/` (WebS
 Key mapper (pencil icon in the toolbar, Gaming profile), ICE-type badge, low-latency toggle (lightning icon), local/offline mode and Root panel — see `PROTOCOL.md` §6. Tests: `server/keymapper-e2e.js`, `server/ntfy-fallback-e2e.js`, `server/toolbar-hit-e2e.js`.
 
 
+## 1.4.3
+
+Download link points at [APK 1.5.5](https://gofile.io/d/dNl6MybB). Fix: clicking in PC input (pointer lock on) no longer slams the phone cursor to the middle of the screen. While the pointer is locked, mouse `down`/`up`/`wheel` omit `x`/`y` (the Pointer Lock API reports those as the element center). The brief cursor warp when lock is entered is also dropped. APK 1.5.5 also ignores `x`/`y` on those clicks.
+
 ## 1.4.2
 
 Download link points at [APK 1.5.4](https://gofile.io/d/kGdyft3X). If the phone replies with `backend:'a11y'`, the site shows that PC input is using the accessibility fallback (not a real keyboard).
