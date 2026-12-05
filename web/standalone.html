@@ -350,7 +350,7 @@ dialog .chk input{width:auto;margin:0}dialog .row{margin-top:18px;justify-conten
         <input type="file" id="mpFile" accept=".json,application/json" hidden>
       </div>
       <div id="rootPanel" class="mapper rootp" hidden><div class="mp-row"><b>Root options</b><button type="button" class="ib sm" aria-label="Close" onclick="this.closest('.rootp').hidden=true"><span class="ico" data-icon="close"></span></button></div><div id="rootList" class="mp-insp"></div></div>
-      <div id="overlay" class="overlay" hidden><div>Resolution <b id="oRes">–</b></div><div>FPS <b id="oFps">–</b></div><div>Latency <b id="oLat">–</b></div><div>Bitrate <b id="oBr">–</b></div><div>Dropped <b id="oDrop">–</b></div><div>Codec <b id="oCodec">–</b></div><div>Encoder <b id="oEnc">–</b></div><div>Temp <b id="oTemp">–</b></div><div>Battery <b id="oBat">–</b></div><div id="oHeat" class="heat" hidden>Phone is hot</div></div>
+      <div id="overlay" class="overlay" hidden><div>Resolution <b id="oRes">–</b></div><div>FPS <b id="oFps">–</b></div><div>Latency <b id="oLat">–</b></div><div>Phone <b id="oPhoneLat">–</b></div><div>Bitrate <b id="oBr">–</b></div><div>Dropped <b id="oDrop">–</b></div><div>Codec <b id="oCodec">–</b></div><div>Encoder <b id="oEnc">–</b></div><div>Temp <b id="oTemp">–</b></div><div>Battery <b id="oBat">–</b></div><div id="oHeat" class="heat" hidden>Phone is hot</div></div>
       <div id="toast" class="toast"></div>
       <button type="button" id="soundPrompt" class="sound-prompt" hidden>Click to enable sound</button>
       <div id="pipPlaceholder" class="pip-ph" hidden>Playing in a pop-out window. Close it or press <b>Pop in</b> to return.</div>
@@ -2677,8 +2677,8 @@ const RP_ICONS = {"logo":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/200
 <script>'use strict';
 /* RemotePlay web client. See ../PROTOCOL.md for the wire contract. */
 /* ---- Release constants (edit here) ---- */
-const APP_VERSION = '1.4.3';
-const APK_URL = 'https://gofile.io/d/dNl6MybB'; // APK 1.5.5
+const APP_VERSION = '1.5.0';
+const APK_URL = 'https://gofile.io/d/wT7XKK5l'; // APK 1.6.0
 const WAIT_PHONE_MS = 60000, WAIT_APPROVE_MS = 35000, WAIT_MEDIA_MS = 25000;
 const $ = id => document.getElementById(id);
 const dbg = (...a) => { if (/[?&]debug\b/.test(location.search)) console.log('[RemotePlay]', ...a); };
@@ -2867,7 +2867,7 @@ const S = {
   fitPref: ['fit', 'fill', 'stretch'].includes(store.get('fit', null)) ? store.get('fit') : null,
   deskReq: null,
   hidCap: FORCE_HID, hid: false, hidWant: false, acks: new Map(), badge: !!store.get('badge', false),
-  lastKa: 0, kaSeen: false, stale: false, reconn: null, up: false, rtcSess: null, lastTickAt: 0, lastSlow: 0, pendingMousePts: null,
+  lastKa: 0, kaSeen: false, stale: false, reconn: null, up: false, rtcSess: null, lastTickAt: 0, lastSlow: 0, lastFlushAt: 0, kickT: 0, pendingMousePts: null,
 };
 const video = $('video'), dcanvas = $('dcanvas');
 const surface = () => (S.mode === 'lan' ? dcanvas : video);
@@ -3313,6 +3313,7 @@ function syncHidUi() {
 
 /* ---------------- Sending input ---------------- */
 function sendInput(o, opts) {
+  S.nOut = (S.nOut || 0) + 1;
   if (S.mode === 'rtc') {
     const wantFast = !(opts && opts.reliable) && ((o.t === 'touch' && o.a === 'move') || o.t === 'pad' || (o.t === 'mouse' && (o.a === 'move' || o.a === 'rel')));
     const f = wantFast && S.fast && S.fast.readyState === 'open' ? S.fast : S.dc; // unordered/lossy channel for moves
@@ -3578,6 +3579,9 @@ function caps() { const r = RTCRtpReceiver.getCapabilities('video'); return r ? 
    Auto: AV1 > H.265 > VP9 > H.264, a better codec only when the browser reports it decodes it power-efficiently/smoothly
    (navigator.mediaCapabilities.decodingInfo, type 'webrtc'); otherwise H.264, High profile first. 'h264' setting: H.264 only. */
 const CODEC_ORDER = ['video/av1', 'video/h265', 'video/vp9', 'video/h264'];
+/* Chromebooks: hardware H.264 is the lowest-latency decode path, and AV1/VP9/H.265 there are often a slower or software path even when
+   the browser calls them "smooth". `?cros=1` / `?cros=0` force the detection (tests). */
+const IS_CHROMEOS = params.get('cros') ? params.get('cros') === '1' : /\bCrOS\b/.test(navigator.userAgent || '');
 function h264Rank(c) {
   const f = (c.sdpFmtpLine || '').toLowerCase(), m = /profile-level-id=([0-9a-f]{6})/.exec(f), prof = m ? m[1].slice(0, 2) : '';
   return (prof === '64' ? 0 : prof === '4d' ? 1 : prof === '42' ? 2 : 3) * 2 + (/packetization-mode=1/.test(f) ? 0 : 1);
@@ -3597,7 +3601,7 @@ function rankCodecs(codecs, hw, mode) {
 async function hwDecodable(mimes, w, h) {
   const out = {}, mc = navigator.mediaCapabilities; if (!mc || !mc.decodingInfo) return out;
   await Promise.all(mimes.map(async m => {
-    try { const r = await mc.decodingInfo({ type: 'webrtc', video: { contentType: m, width: w || 1920, height: h || 1080, bitrate: 20e6, framerate: 60 } }); out[m.toLowerCase()] = !!(r && r.supported && (r.powerEfficient || r.smooth)); }
+    try { const r = await mc.decodingInfo({ type: 'webrtc', video: { contentType: m, width: w || 1920, height: h || 1080, bitrate: 20e6, framerate: 60 } }); out[m.toLowerCase()] = !!(r && r.supported && r.powerEfficient); } // powerEfficient only: "smooth" alone can be a software decoder
     catch { out[m.toLowerCase()] = false; }
   }));
   return out;
@@ -3605,9 +3609,23 @@ async function hwDecodable(mimes, w, h) {
 async function preferCodecs(tr) {
   const all = caps(), mode = settings.codec === 'h264' ? 'h264' : 'auto';
   const better = [...new Set(all.map(c => c.mimeType).filter(m => /^video\/(av1|h265|vp9)$/i.test(m)))];
-  const hw = mode === 'auto' ? await hwDecodable(better, S.vw || 1920, S.vh || 1080) : {};
+  const hw = mode === 'auto' && !IS_CHROMEOS ? await hwDecodable(better, S.vw || 1920, S.vh || 1080) : {}; // ChromeOS: H.264 first, the rest behind it
   S.codecHw = hw;
   try { tr.setCodecPreferences(rankCodecs(all, hw, mode)); } catch (e) { dbg('setCodecPreferences', e); }
+}
+/* "Weak decoder": a Chromebook, or a browser that does not decode 1440p60 H.264 power-efficiently (no hardware decode). Auto then stays at 1080p60. */
+async function probeWeakDecode() {
+  if (S.weakDecode !== undefined) return S.weakDecode;
+  let weak = IS_CHROMEOS;
+  if (!weak) {
+    const mc = navigator.mediaCapabilities;
+    if (mc && mc.decodingInfo) {
+      try { const r = await mc.decodingInfo({ type: 'webrtc', video: { contentType: 'video/H264', width: 2560, height: 1440, bitrate: 30e6, framerate: 60 } }); weak = !(r && r.supported && r.powerEfficient); }
+      catch { weak = false; }
+    }
+  }
+  S.weakDecode = weak; diag('decode', (IS_CHROMEOS ? 'ChromeOS' : 'browser') + (weak ? ': weak decoder, Auto capped at 1080p60' : ': hardware H.264 decode, Auto may use 1440p'));
+  return weak;
 }
 const RECONNECT_MS = 30000, STALE_MS = 6000;
 function showReconn(t) { const el = $('reconn'); if (!el) return; $('reconnText').textContent = t; el.hidden = false; }
@@ -3671,6 +3689,7 @@ function startRtc(code) {
       const st = e.streams[0] || (S.stream || (S.stream = new MediaStream()));
       if (!e.streams[0]) st.addTrack(e.track);
       S.stream = st; video.srcObject = st;
+      try { if (e.track.kind === 'video') e.track.contentHint = 'motion'; } catch {} // screen motion, not a camera: favors frame rate / low delay in the decoder pipeline
       applyLatency();
       video.disableRemotePlayback = true; video.disablePictureInPicture = false;
       applyAudio();
@@ -3727,6 +3746,7 @@ function startRtc(code) {
         if (!S.up) { conn('Connecting…'); clearTimeout(S.waitT); clearTimeout(S.mediaT); S.mediaT = setTimeout(() => { if (S.pc === pc && !S.up) iceFailed(); }, WAIT_MEDIA_MS); }
         else if (S.reconn) showReconn('Reconnecting…');
         for (const t of pc.getTransceivers()) if (t.receiver.track.kind === 'video') await preferCodecs(t);
+        await probeWeakDecode();
         await pc.setLocalDescription(await pc.createAnswer());
         S.sig.send({ type: 'answer', sdp: pc.localDescription.sdp });
         S.pcPending = false;
@@ -3811,6 +3831,7 @@ function onPhoneMsgInner(m) {
     $('oBat').textContent = m.battery != null ? m.battery + '%' : '–';
     $('oHeat').hidden = !(temp >= 42);
     updateTouchChip(m.touch);
+    { const dt = $('diagText'), db = $('diagBox'); if (dt && db && db.open) dt.value = diagReport(); } // live phone/site latency lines while the panel is open
     if (temp >= 42 && !onPhoneMsg.warned) { onPhoneMsg.warned = true; toast('Phone is getting hot (' + temp.toFixed(0) + '°C)', 4000); }
   } else if (m.t === 'audio' || m.type === 'audio') {
     ackDone('audio');
@@ -3852,6 +3873,8 @@ function startFrameStats() {
   const cb = (now, meta) => {
     if (S.rvfcTok !== tok) return;
     const f = S.frames; f.n++; f.w = meta.width; f.h = meta.height;
+    f.total = (f.total || 0) + 1;
+    if (f.total === 1 || f.total === 30 || f.total === 150) applyLatency(); // Chrome only honors the receiver hints once the stream is flowing
     if (!f.t0) f.t0 = now; else if (now - f.t0 >= 1000) { f.fps = f.n * 1000 / (now - f.t0); f.n = 0; f.t0 = now; }
     video.requestVideoFrameCallback(cb);
   };
@@ -3871,6 +3894,15 @@ function resetTouch() {
   sendInput({ t: 'touchreset' }, { reliable: true });
   toast('Touch reset sent', 2500);
 }
+/* APK 1.6.0 `stats.lat` {cap, enc, send, total, qp, fpsCap, lowest, hints} (ms; -1 or absent = unknown; older APKs have no `lat`). */
+function phoneLat(ph) {
+  const l = ph && ph.lat; if (!l || typeof l !== 'object') return null;
+  const n = k => (typeof l[k] === 'number' && isFinite(l[k]) && l[k] >= 0 ? l[k] : null);
+  const o = { cap: n('cap'), enc: n('enc'), send: n('send'), total: n('total'), qp: n('qp'), fpsCap: +l.fpsCap || 0, lowest: l.lowest, hints: typeof l.hints === 'string' ? l.hints : '' };
+  if (o.total == null && o.cap == null && o.enc == null && o.send == null) return null;
+  return o;
+}
+const f1 = v => (Math.round(v * 10) / 10).toString();
 function updateStatsBadge() {
   const st = S.stat || {}, ph = S.phone || {}, f = S.frames || {};
   const w = f.w || st.w || ph.w || video.videoWidth, h = f.h || st.h || ph.h || video.videoHeight;
@@ -3886,6 +3918,10 @@ function updateStatsBadge() {
   if (fps) parts.push(Math.round(fps) + ' fps');
   if (kbps) parts.push((kbps / 1000).toFixed(1) + ' Mbps');
   if (rtt != null && isFinite(rtt)) parts.push(Math.round(rtt) + ' ms');
+  if (st.jb > 0 && isFinite(st.jb)) parts.push('buf ' + Math.round(st.jb) + ' ms'); // receive jitter-buffer delay (0-ish in low-latency mode)
+  const pl = phoneLat(ph);
+  if (pl && pl.total != null) parts.push('phone ' + f1(pl.total) + ' ms' + (pl.enc != null || pl.cap != null ? ' (' + [pl.cap != null ? 'cap ' + f1(pl.cap) : '', pl.enc != null ? 'enc ' + f1(pl.enc) : ''].filter(Boolean).join(' · ') + ')' : ''));
+  const ol = $('oPhoneLat'); if (ol) ol.textContent = pl && pl.total != null ? f1(pl.total) + ' ms' : '–';
   if (codec) parts.push(String(codec).replace('video/', '') + (ph.enc ? ' (' + ph.enc + ')' : ''));
   if (dropped) parts.push(dropped + ' dropped');
   const pb = $('perfBadge'); if (pb) pb.textContent = parts.join(' · ') || '–';
@@ -3917,6 +3953,7 @@ async function pollStats() {
   $('oCodec').textContent = codec || '–';
   let vq = 0; try { vq = video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality().droppedVideoFrames : 0; } catch {}
   S.stat = { fps, br, w: fw, h: fh, rtt, jb, codec, dropped: Math.max(fdrop, vq) };
+  if (jb > 40 && (S.lowLat || (PROFILES[S.profile] || {}).lowDelay) && !(S.hintAt > performance.now() - 5000)) { S.hintAt = performance.now(); applyLatency(); } // buffer crept up in low-latency mode: ask again
   updateStatsBadge();
 }
 
@@ -4009,7 +4046,7 @@ function startLan(host, port, fp) {
 /* ---------------- Session lifecycle & controls ---------------- */
 function teardown(keepUi) {
   clearTimeout(S.waitT); clearTimeout(S.mediaT); clearTimeout(S.discT);
-  clearInterval(S.statsT); cancelAnimationFrame(S.raf); clearInterval(S.tickT); clearInterval(S.kaT);
+  clearInterval(S.statsT); cancelAnimationFrame(S.raf); clearInterval(S.tickT); clearInterval(S.kaT); clearTimeout(S.kickT); S.kickT = 0;
   S.acks.forEach(r => clearTimeout(r.t)); S.acks.clear(); endReconn(); S.up = false; S.kaSeen = false; S.hid = S.hidWant = false; S.hidCap = FORCE_HID; showHidBtn();
   stopRec(); if (document.pointerLockElement) document.exitPointerLock();
   releaseAll(); ptrs.clear();
@@ -4052,7 +4089,10 @@ function autoBitrateKbps(res, fps, wired) {
 function qualityMessage(o) {
   const sel = o.sel || 'auto', userFps = o.fpsUser && +o.fps ? +o.fps : 0;
   let res, preset, fps;
-  if (sel === 'auto') { res = o.wired ? 1440 : (isFinite(+o.res) ? +o.res : 1080); preset = o.wired ? 'qhd' : o.preset; fps = +o.fps || 60; }
+  if (sel === 'auto') {
+    res = o.wired ? 1440 : (isFinite(+o.res) ? +o.res : 1080); preset = o.wired ? 'qhd' : o.preset; fps = +o.fps || 60;
+    if (o.weak) { if (!res || res > 1080) { res = 1080; preset = 'hd'; } fps = Math.min(fps, 60); } // Chromebook / no HW decode: Auto stays at 1080p60
+  }
   else if (sel === '720') { res = 720; preset = o.preset; fps = 60; }
   else if (sel === '1080') { res = 1080; preset = 'hd'; fps = 60; }
   else if (sel === '1440') { res = 1440; preset = 'qhd'; fps = 60; }
@@ -4063,11 +4103,15 @@ function qualityMessage(o) {
   // phone's ceiling follows the link (USB 50 / LAN 30 / hotspot 20 / internet 15 Mbps), so no bitrate is sent in Auto.
   const m = { t: 'quality', preset, fps, res, width: res, mode: o.lowLat ? 'lowlat' : 'smooth', latency: o.lowLat ? 'low' : 'smooth', wired: !!o.wired };
   if (o.mbps > 0) { m.maxKbps = Math.round(o.mbps * 1000); m.bitrate = m.maxKbps * 1000; }
+  if (o.lowLat) m.touchSmooth = 'off'; // low latency: the phone plays touch back immediately (no resampling delay); see PROTOCOL.md 10.4
   return m;
 }
 function sendQuality() {
   if (S.mode !== 'rtc') return;
-  sendInput(qualityMessage({ sel: $('bQuality').value, fps: +$('bFps').value, fpsUser: S.fpsUser, mbps: +$('bBitrate').value, wired: isWired(), res: +$('bRes').value, preset: $('bPreset').value, lowLat: S.lowLat || (PROFILES[S.profile] || {}).lowDelay }));
+  const qm = qualityMessage({ sel: $('bQuality').value, fps: +$('bFps').value, fpsUser: S.fpsUser, mbps: +$('bBitrate').value, wired: isWired(), res: +$('bRes').value, preset: $('bPreset').value, lowLat: S.lowLat || (PROFILES[S.profile] || {}).lowDelay, weak: !!S.weakDecode });
+  // Leaving low latency: put the phone's touch smoothing back, but only if this browser turned it off (never override the phone's own setting).
+  if (qm.touchSmooth === 'off') store.set('touchOff', true); else if (store.get('touchOff', false)) { if (!(S.phone && S.phone.lat)) qm.touchSmooth = 'normal'; store.set('touchOff', false); } // APK 1.6+ (reports stats.lat) already defaults to off: nothing to restore
+  sendInput(qm);
 }
 function applyProfile(p, silent) {
   S.profile = p; S.fpsUser = false; const c = PROFILES[p]; $('bProfile').value = p;
@@ -4083,7 +4127,7 @@ function screenshot() {
   if (!c.width) return toast('No picture yet');
   c.getContext('2d').drawImage(s, 0, 0, c.width, c.height); c.toBlob(b => { download(b, `remoteplay-${Date.now()}.png`); toast('Screenshot saved'); });
 }
-function stopRec() { if (S.recorder && S.recorder.state !== 'inactive') S.recorder.stop(); S.recorder = null; $('bRec').classList.remove('on'); btnIcon('bRec', 'record'); }
+function stopRec() { const was = S.recorder; if (S.recorder && S.recorder.state !== 'inactive') S.recorder.stop(); S.recorder = null; $('bRec').classList.remove('on'); btnIcon('bRec', 'record'); if (was) applyAudio(); }
 function toggleRec() {
   if (S.recorder) return stopRec();
   const stream = S.mode === 'lan' ? dcanvas.captureStream(60) : S.stream; if (!stream) return toast('No stream yet');
@@ -4091,7 +4135,7 @@ function toggleRec() {
   S.chunks = []; const r = S.recorder = new MediaRecorder(stream, mt ? { mimeType: mt } : {});
   r.ondataavailable = e => e.data.size && S.chunks.push(e.data);
   r.onstop = () => { download(new Blob(S.chunks, { type: r.mimeType }), `remoteplay-${Date.now()}.${r.mimeType.includes('mp4') ? 'mp4' : 'webm'}`); toast('Recording saved'); };
-  r.start(1000); $('bRec').classList.add('on'); btnIcon('bRec', 'record-stop'); toast('Recording…');
+  r.start(1000); $('bRec').classList.add('on'); btnIcon('bRec', 'record-stop'); applyAudio(); toast('Recording…');
 }
 async function sendClip() {
   try { const t = await navigator.clipboard.readText(); sendInput({ t: 'clipboard', text: t }); toast('Clipboard sent'); } catch { toast('Clipboard permission denied'); }
@@ -4129,6 +4173,8 @@ function applyAudio() {
   S.vol = vol;
   video.volume = vol;
   video.muted = !on;
+  // Sound off: also switch the inbound audio track off so the audio path is idle (kept on while recording so the file still has sound).
+  try { const keep = on || (S.recorder && S.recorder.state === 'recording'); const st = S.stream || video.srcObject; st && st.getAudioTracks && st.getAudioTracks().forEach(t => { t.enabled = !!keep; }); } catch {}
   if (S.pipFallback) { S.pipFallback.volume = vol; S.pipFallback.muted = !on; }
   const btn = $('bAudio');
   if (btn) {
@@ -4299,9 +4345,19 @@ function ptrMove(e) {
   for (const ev of list) ent.pts.push(norm(ev));
   if (ent.pts.length > 64) ent.pts.splice(0, ent.pts.length - 64);
 }
-const onPtrMove = e => { if (!S.mode || rawTypes.has(e.pointerType)) return; ptrMove(e); };
+/* Pointer motion is sent as soon as it arrives, at most ~250 Hz (4 ms apart): the first event after a quiet spell goes out at once,
+   a burst is coalesced (its points ride along in `pts`) and flushed when the 4 ms window ends. The 8 ms timer / rAF below stay as the backstop. */
+const FLUSH_MS = 4;
+function flushAll() { const n0 = S.nOut; guard('flush', () => { flushPtrs(); flushMouse(); lookFlush(); }); if (S.nOut !== n0) S.lastFlushAt = performance.now(); } // only a flush that sent something starts the 4 ms window
+function kickFlush() {
+  if (!S.mode) return;
+  const dt = performance.now() - S.lastFlushAt;
+  if (dt >= FLUSH_MS) { flushAll(); return; }
+  if (!S.kickT) S.kickT = setTimeout(() => { S.kickT = 0; if (S.mode) flushAll(); }, FLUSH_MS - dt);
+}
+const onPtrMove = e => { if (!S.mode || rawTypes.has(e.pointerType)) return; ptrMove(e); kickFlush(); };
 // high-rate input where supported (Chromium): pointerrawupdate; pointermove of that pointer type is then ignored
-const onRaw = e => { rawTypes.add(e.pointerType); if (!S.mode) return; ptrMove(e); };
+const onRaw = e => { rawTypes.add(e.pointerType); if (!S.mode) return; ptrMove(e); kickFlush(); };
 /* Send what accumulated since the last call: one move per active finger with the newest point, the intermediate
    points in `pts`. Runs from a timer (~125 Hz), not only rAF, so fullscreen / PiP / a throttled rAF cannot starve it. */
 function flushPtrs() {
@@ -4827,18 +4883,22 @@ function startLoops() {
   cancelAnimationFrame(S.raf); clearInterval(S.tickT);
   const run = () => {
     if (!S.mode) return;
-    const n = performance.now(); if (n - S.lastTickAt < 3) return; S.lastTickAt = n;
+    const n = performance.now(); if (n - S.lastTickAt < 3.5) return; S.lastTickAt = n;
+    // Raw gamepad state only sends on change, so it can be polled every tick. The touch-layout paths (joystick ramp / smoothing
+    // count calls, padToTouch) stay on the 12 ms cadence: speeding them up would change the ramp timing the phone expects.
+    const rawPad = !S.assignPad && !padToTouchOn();
+    if (rawPad) guard('pad', pollPad);
     if (n - S.lastSlow >= 12) {
       S.lastSlow = n;
-      guard('pad', pollPad);
+      if (!rawPad) guard('pad', pollPad);
       guard('joy', () => { if (gaming() && !S.edit) ctrlsOf('joy').forEach(joyTick); });
       guard('lan', () => { if (S.mode === 'lan' && S.lan) { if (!S.lanT || n - S.lanT > 1000) { $('oFps').textContent = S.lan.frames || 0; S.lan.frames = 0; S.lanT = n; $('oLat').textContent = '–'; $('oCodec').textContent = 'H.264'; $('oBr').textContent = '–'; } } });
     }
-    guard('flush', () => { flushPtrs(); flushMouse(); lookFlush(); });
+    kickFlush(); // the timer / rAF backstop obeys the same 4 ms spacing
   };
   const loop = () => { run(); if (S.mode) S.raf = requestAnimationFrame(loop); };
   S.raf = requestAnimationFrame(loop);
-  S.tickT = setInterval(run, 8); // 125 Hz even when rAF is throttled (fullscreen on some browsers, PiP window, background tab)
+  S.tickT = setInterval(run, 4); // ~250 Hz even when rAF is throttled (fullscreen on some browsers, PiP window, background tab)
 }
 
 /* ---------------- Home UI: devices, QR, code boxes ---------------- */
@@ -5092,13 +5152,21 @@ if ($('bHid')) $('bHid').onclick = toggleHid;
 function setBadge(on) { S.badge = !!on; store.set('badge', S.badge); const b = $('perfBadge'); if (b) b.hidden = !S.badge; if ($('bBadge')) $('bBadge').classList.toggle('on', S.badge); updateStatsBadge(); }
 if ($('bBadge')) $('bBadge').onclick = () => setBadge(!S.badge);
 setBadge(S.badge);
+function latLine() {
+  const st = S.stat || {}, pl = phoneLat(S.phone);
+  const site = 'site: decode/receive buffer ' + (st.jb > 0 ? Math.round(st.jb) + ' ms' : '-') + ', rtt ' + (st.rtt != null ? Math.round(st.rtt * 1000) + ' ms' : '-') + ', codec ' + (st.codec || '-') + ', dropped ' + (st.dropped || 0);
+  if (!pl) return site + ' | phone latency: not reported (older APK)';
+  const v = x => (x == null ? '-' : f1(x) + ' ms');
+  return site + ' | phone: total ' + v(pl.total) + ' = capture ' + v(pl.cap) + ' + encode ' + v(pl.enc) + ' + send ' + v(pl.send) + (pl.qp != null ? ', qp ' + f1(pl.qp) : '') + (pl.fpsCap ? ', fps capped at ' + pl.fpsCap : '') + (pl.lowest != null ? ', lowest-latency ' + (pl.lowest ? 'on' : 'off') : '') + (pl.hints ? ', hints: ' + pl.hints : '');
+}
 function diagReport() {
   const pc = S.pc;
   return ['RemotePlay ' + APP_VERSION, navigator.userAgent,
     'mode ' + S.mode + ' up ' + S.up + ' reconnecting ' + !!S.reconn + ' stale ' + S.stale,
     'pc ' + (pc ? pc.connectionState + '/' + pc.iceConnectionState : '-') + ' dc ' + (S.dc ? S.dc.readyState : '-') + ' fast ' + (S.fast ? S.fast.readyState : '-'),
     'last ka ' + (S.kaSeen ? Math.round(performance.now() - S.lastKa) + ' ms ago' : 'never') + ' net ' + (S.net || '-'),
-    'picture ' + S.vw + 'x' + S.vh + ' pc-input ' + S.hid + ' desktop ' + S.desktop + ' codecHw ' + JSON.stringify(S.codecHw || {}), '---'].concat(DIAG.log).join('\n');
+    'picture ' + S.vw + 'x' + S.vh + ' pc-input ' + S.hid + ' desktop ' + S.desktop + ' codecHw ' + JSON.stringify(S.codecHw || {}),
+    latLine(), '---'].concat(DIAG.log).join('\n');
 }
 if ($('diagBox')) $('diagBox').addEventListener('toggle', () => { if ($('diagBox').open) $('diagText').value = diagReport(); });
 if ($('diagCopy')) $('diagCopy').onclick = async () => {
@@ -5132,7 +5200,7 @@ initRelease(); showDesktopBtn(); showHidBtn(); syncFitUI(); refreshShortcutTitle
 function badge() { $('sigBadge').textContent = LOCAL_MODE ? 'Local mode: signaling via this phone, no internet needed' : settings.sig === 'own' ? 'Signaling: own server' : 'Signaling: public relay (ntfy)'; }
 badge(); drawQr(); renderDevices();
 // codecs info for debugging
-if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect, pictureRect, get layout() { return layout; }, maps, lookMove, releaseAll, setRootCaps, onPhoneMsg, hasRoot, rootSet, useProfile, PRESETS, sanitizeProfile, connType, Signal, LOCAL_MODE, iceServers, inSiteField, SITE_SHORTCUTS, isSiteShortcut, shortcutMod, shortcutHint, setDesktopCaps, toggleDesktop, requestDesktop, ptrs, touch, pidOf, setMenu, showBar, hideBar, ackedSend, ackDone, diag, DIAG, onDrop, resumeSession, qualityMessage, rankCodecs, preferCodecs, hwDecodable, requestHid, applyHid, toggleHid, setHidCaps, onInputReply, applyLatency, sendQuality, flushPtrs, queueMouse, pcMode, checkStale, setBadge, updateStatsBadge, updateTouchChip, resetTouch, onScreenStick, floatJoyMove, lookEnd, sendInput, applyAudio, setAudio,  applyDesktop, onDisplayReply, FORCE_DESKTOP, mouseMsg, flushMouse, desktopSize, targetDesktopSize, maybeResendDesktop, effectiveFit, setFit, stageSize, joyRadii, joyTick, pollPad, deadStick, padToTouchOn };
+if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect, pictureRect, get layout() { return layout; }, maps, lookMove, releaseAll, setRootCaps, onPhoneMsg, hasRoot, rootSet, useProfile, PRESETS, sanitizeProfile, connType, Signal, LOCAL_MODE, iceServers, inSiteField, SITE_SHORTCUTS, isSiteShortcut, shortcutMod, shortcutHint, setDesktopCaps, toggleDesktop, requestDesktop, ptrs, touch, pidOf, setMenu, showBar, hideBar, ackedSend, ackDone, diag, DIAG, onDrop, resumeSession, qualityMessage, rankCodecs, preferCodecs, hwDecodable, probeWeakDecode, phoneLat, diagReport, flushAll, kickFlush, requestHid, applyHid, toggleHid, setHidCaps, onInputReply, applyLatency, sendQuality, flushPtrs, queueMouse, pcMode, checkStale, setBadge, updateStatsBadge, updateTouchChip, resetTouch, onScreenStick, floatJoyMove, lookEnd, sendInput, applyAudio, setAudio,  applyDesktop, onDisplayReply, FORCE_DESKTOP, mouseMsg, flushMouse, desktopSize, targetDesktopSize, maybeResendDesktop, effectiveFit, setFit, stageSize, joyRadii, joyTick, pollPad, deadStick, padToTouchOn };
 const pc = params.get('code');
 if (/^\d{6}$/.test(pc || '')) { boxes.forEach((b, i) => b.value = pc[i]); setTimeout(() => go(pc), 300); try { history.replaceState(null, '', location.pathname); } catch {} }
 </script>
