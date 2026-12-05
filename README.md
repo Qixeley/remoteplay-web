@@ -69,6 +69,10 @@ Matches APK 1.3.0. Local/wired mode uses plain `http://<gateway-IP>:8765/` (WebS
 Key mapper (pencil icon in the toolbar, Gaming profile), ICE-type badge, low-latency toggle (lightning icon), local/offline mode and Root panel — see `PROTOCOL.md` §6. Tests: `server/keymapper-e2e.js`, `server/ntfy-fallback-e2e.js`, `server/toolbar-hit-e2e.js`.
 
 
+## 1.5.0
+
+Lower latency. Auto codec prefers hardware H.264 on ChromeOS and needs a power-efficient decoder for AV1/H.265/VP9; Auto stays at 1080p60 on Chromebooks and browsers without hardware 1440p decode. Pointer moves go out immediately (at most every ~4 ms) instead of waiting for the next 8 ms tick. Low-latency mode also asks the phone for `touchSmooth:'off'`. The receive-buffer hints (`jitterBufferTarget`/`playoutDelayHint` 0) are re-applied after the first frames, the inbound audio track is switched off while sound is off, the inbound video track gets `contentHint='motion'`, and the stats badge shows the receive buffer (`buf N ms`). With APK 1.6.0 ([download](https://gofile.io/d/wT7XKK5l)) it also shows the phone-side latency from `stats.lat` (`phone N ms (cap · enc)`), in the overlay and in the diagnostics panel.
+
 ## 1.4.3
 
 Download link points at [APK 1.5.5](https://gofile.io/d/dNl6MybB). Fix: clicking in PC input (pointer lock on) no longer slams the phone cursor to the middle of the screen. While the pointer is locked, mouse `down`/`up`/`wheel` omit `x`/`y` (the Pointer Lock API reports those as the element center). The brief cursor warp when lock is entered is also dropped. APK 1.5.5 also ignores `x`/`y` on those clicks.

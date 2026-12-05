@@ -116,7 +116,7 @@ The phone (APK 1.4.0+) may create a virtual 1080p display with root and start Sa
 
 ### 7b. Mouse (`t:'mouse'`)
 Used only while Desktop mode is on (after a successful `display` with `mode:'desktop'`). Coordinates `x`,`y` are normalized **0..1 of the video picture** (Fit/Fill/Stretch: letterbox bars are excluded; Fill/cover cropping is included so a click on a clipped edge is not 0 or 1 of the full picture). Values are clamped to 0..1.
-* `{t:'mouse', a:'move', x, y}` — pointer motion, **including hover** (no buttons held). Sent on **`input-fast`** when that channel is open (else `input`). At most **one move per animation frame**.
+* `{t:'mouse', a:'move', x, y}` — pointer motion, **including hover** (no buttons held). Sent on **`input-fast`** when that channel is open (else `input`). At most **one move per ~4 ms** (site 1.5.0; one per animation frame before).
 * `{t:'mouse', a:'down'|'up', b:0|1|2, x, y}` — button press/release on **`input`**. `b`: 0 left, 1 middle, 2 right (DOM `MouseEvent.button`). Right-click is a real mouse button, not Android Back.
 * `{t:'mouse', a:'wheel', dx, dy, x, y}` — on **`input`**. `dx`/`dy` are wheel deltas in **lines** (DOM `deltaMode===1` as-is; pixel mode `deltaMode===0` is divided by 16; page mode `deltaMode===2` is multiplied by 16).
 * While the pointer is locked, motion is relative instead of absolute: `{t:'mouse', a:'rel', dx, dy}` on **`input-fast`**, at most one per frame. `dx`/`dy` are CSS pixels accumulated since the last sent event (DOM `movementX`/`movementY`). Button and wheel events **omit `x`/`y`** while locked: the Pointer Lock API reports `clientX`/`clientY` as the element center, and sending that would move the phone cursor to mid-screen. The phone should apply only the button or wheel and leave the cursor where it is.
@@ -167,7 +167,7 @@ All additions are optional for the phone: an older APK that ignores them keeps w
 * Diagnostics (more menu): ICE gathering/connection state, every local and remote candidate and the selected pair. An ICE failure (or the data channel closing before the session was up) shows "Connected to phone but video link failed: tap Retry"; Retry re-pairs on the same code.
 
 ### 7.4 Quality, codecs and stats
-* `{t:'quality', preset, fps, res, width, mode, latency, wired, maxKbps?, bitrate?}`, following APK PROTOCOL 10.4. `preset` is `'hd'` (1080p60), `'qhd'` (1440p60), `'smooth120'` (1080p120), `'max'` (native), or an older preset name (`quality|balanced|performance|gaming`) when the picker is on Auto/720p. `res`/`width` = target short edge in pixels, 0 = native. `mode` = `'smooth'|'lowlat'` (`latency` `'smooth'|'low'` is kept for older phones). `maxKbps` (and `bitrate` in bit/s for older phones) is sent only when the user picks a bitrate cap (10/20/40/60 Mbps); in Auto it is omitted so the phone's link-aware ceiling applies. `wired` = LAN/USB link.
+* `{t:'quality', preset, fps, res, width, mode, latency, wired, maxKbps?, bitrate?}`, following APK PROTOCOL 10.4. `preset` is `'hd'` (1080p60), `'qhd'` (1440p60), `'smooth120'` (1080p120), `'max'` (native), or an older preset name (`quality|balanced|performance|gaming`) when the picker is on Auto/720p. `res`/`width` = target short edge in pixels, 0 = native. `mode` = `'smooth'|'lowlat'` (`latency` `'smooth'|'low'` is kept for older phones). `maxKbps` (and `bitrate` in bit/s for older phones) is sent only when the user picks a bitrate cap (10/20/40/60 Mbps); in Auto it is omitted so the phone's link-aware ceiling applies. `wired` = LAN/USB link. **Since site 1.5.0:** `touchSmooth:'off'` is added whenever the site is in low-latency mode (the phone then plays touch back with no resampling delay). When the user leaves low-latency mode the site sends `touchSmooth:'normal'` once, and only if this browser had turned smoothing off earlier, so the phone's own setting is never overridden otherwise. On Auto, a Chromebook or a browser without power-efficient 1440p60 H.264 decode (a "weak decoder") asks for at most 1080p60 (`preset:'hd'`, `fps` ≤ 60); explicit picker choices are unchanged. Pointer motion (`touch` move, `mouse` move/rel) is sent as soon as it arrives, at most every ~4 ms (about 250 Hz), with the coalesced points in `pts`; the old "one move per frame" statement above is now "at most one move per ~4 ms".
 * Auto picks 1440p when the link is wired/local, 1080p otherwise.
 * Receiver tuning: low-latency mode sets `jitterBufferTarget` and `playoutDelayHint` to 0; smooth mode uses about 50 ms for video (audio stays 0).
 * Codec preference (`setCodecPreferences` on the answer side): AV1 > H.265 > VP9 > H.264, but a codec ahead of H.264 is used only if `navigator.mediaCapabilities.decodingInfo({type:'webrtc',...})` reports it `powerEfficient` or `smooth`; otherwise H.264 High profile (`64xxxx`, packetization-mode 1) first. The phone must **offer** AV1/VP9/H.265 in its SDP for this to take effect; the site never needs them to be offered. `hello.codecs` is informational.
@@ -297,3 +297,19 @@ Phone Settings now has:
 
 ### 11.6 Stats extras
 `battery` (%), `charging`, `tempC` (already present) and new `linkType`: `'usb'|'wifi'|'hotspot'|'cell'|'other'`. It comes from the selected ICE candidate's interface, falling back to the active network's transport.
+
+### APK 14. Added in APK 1.6.0 (backward compatible)
+
+* `stats.lat`: `{cap, enc, send, total, qp, fpsCap, lowest, hints}`.
+  * `cap`: ms from screen capture to encoder input.
+  * `enc`: encode ms.
+  * `send`: average pacer/send-queue delay per packet (WebRTC `totalPacketSendDelay/packetsSent`).
+  * `total`: the sum of the three.
+  * `qp`: average QP per frame.
+  * `fpsCap`: encoder fps cap when the screen can't deliver the requested fps (0 = none).
+  * `lowest`: the "Lowest latency" setting.
+  * `hints`: the MediaCodec hints applied.
+  * Smoothed values; -1 = unknown.
+* `quality.touchSmooth` now defaults to `'off'` on the phone. `'low'` and `'normal'` still work.
+
+Site 1.5.0 reads `stats.lat` (when present and an object; older APKs omit it, and values of -1 or non-numbers count as unknown). It shows `phone <total> ms (cap <cap> · enc <enc>)` in the stats badge next to the site's own `buf` (receive jitter-buffer delay) and decode numbers, a `Phone` row in the overlay, and in the diagnostics panel a line with the full breakdown (capture + encode + send, qp, fps cap, lowest-latency flag, encoder hints) beside the site-side numbers. Because the phone now defaults `touchSmooth` to `'off'`, the site no longer sends `touchSmooth:'normal'` after leaving low-latency mode once the phone has reported `stats.lat`.

@@ -43,6 +43,23 @@ const H = require('./_harness'); const { ok } = H;
   const r = (await H.take(page, 'touch')).filter(x => x.a === 'move');
   ok(r.length / dt > 40, `moves keep flowing with rAF disabled (${(r.length / dt).toFixed(0)} per second)`);
   ok(r.filter(x => x.ts != null).length === r.length, 'all of them carry ts');
+  /* 1.5.0: motion is sent as it arrives (no wait for the next tick), at most one flush every ~4 ms (~250 Hz), pts keep the coalesced points */
+  await T('touchStart', [{ x: x0, y: y0, id: 1 }]); await H.wait(120);
+  const fl = await page.evaluate(async (x0, y0) => {
+    const v = document.getElementById('video'), id = window.__pid, out = {};
+    const mv = (i) => v.dispatchEvent(new PointerEvent('pointerrawupdate', { pointerId: id, pointerType: 'touch', clientX: x0 + i, clientY: y0, bubbles: true }));
+    mv(1); await new Promise(r => setTimeout(r, 60)); window.__log.length = 0; // quiet spell, first move after it
+    mv(2); out.immediate = window.__log.filter(m => m.t === 'touch' && m.a === 'move').length; // same task: no timer/rAF involved
+    await new Promise(r => setTimeout(r, 60)); window.__log.length = 0;
+    const t0 = performance.now(); let i = 3; while (performance.now() - t0 < 200) { mv(i++); } // one long task, events as fast as they can be made
+    out.sent = window.__log.filter(m => m.t === 'touch' && m.a === 'move').length; out.events = i - 3;
+    out.pts = window.__log.some(m => m.t === 'touch' && m.a === 'move' && m.pts && m.pts.length >= 1);
+    return out;
+  }, x0, y0);
+  ok(fl.immediate === 1, 'first move after a quiet spell is flushed immediately, not on the next tick (' + fl.immediate + ')');
+  ok(fl.sent >= 20 && fl.sent <= 60, `a 200 ms burst of ${fl.events} events is flushed ~every 4 ms: ${fl.sent} messages (cap ~250 Hz)`);
+  ok(fl.pts, 'coalesced intermediate points still ride along in pts');
+  await T('touchEnd', [{ x: x0, y: y0, id: 1 }]); await H.wait(40);
   ok(await page.evaluate(() => getComputedStyle(document.getElementById('video')).touchAction === 'none' && getComputedStyle(document.getElementById('surf')).touchAction === 'none'), 'touch-action:none on the picture');
 
   /* touch chip + Reset touch */
