@@ -119,7 +119,7 @@ Used only while Desktop mode is on (after a successful `display` with `mode:'des
 * `{t:'mouse', a:'move', x, y}` — pointer motion, **including hover** (no buttons held). Sent on **`input-fast`** when that channel is open (else `input`). At most **one move per animation frame**.
 * `{t:'mouse', a:'down'|'up', b:0|1|2, x, y}` — button press/release on **`input`**. `b`: 0 left, 1 middle, 2 right (DOM `MouseEvent.button`). Right-click is a real mouse button, not Android Back.
 * `{t:'mouse', a:'wheel', dx, dy, x, y}` — on **`input`**. `dx`/`dy` are wheel deltas in **lines** (DOM `deltaMode===1` as-is; pixel mode `deltaMode===0` is divided by 16; page mode `deltaMode===2` is multiplied by 16).
-* While the pointer is locked, motion is relative instead of absolute: `{t:'mouse', a:'rel', dx, dy}` on **`input-fast`**, at most one per frame. `dx`/`dy` are CSS pixels accumulated since the last sent event (DOM `movementX`/`movementY`). Button and wheel events still include the last known `x`,`y`.
+* While the pointer is locked, motion is relative instead of absolute: `{t:'mouse', a:'rel', dx, dy}` on **`input-fast`**, at most one per frame. `dx`/`dy` are CSS pixels accumulated since the last sent event (DOM `movementX`/`movementY`). Button and wheel events **omit `x`/`y`** while locked: the Pointer Lock API reports `clientX`/`clientY` as the element center, and sending that would move the phone cursor to mid-screen. The phone should apply only the button or wheel and leave the cursor where it is.
 
 The site does not send `touch` messages for the cursor while Desktop mode is on.
 

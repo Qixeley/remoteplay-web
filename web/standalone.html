@@ -2677,8 +2677,8 @@ const RP_ICONS = {"logo":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/200
 <script>'use strict';
 /* RemotePlay web client. See ../PROTOCOL.md for the wire contract. */
 /* ---- Release constants (edit here) ---- */
-const APP_VERSION = '1.4.2';
-const APK_URL = 'https://gofile.io/d/kGdyft3X'; // APK 1.5.4
+const APP_VERSION = '1.4.3';
+const APK_URL = 'https://gofile.io/d/dNl6MybB'; // APK 1.5.5
 const WAIT_PHONE_MS = 60000, WAIT_APPROVE_MS = 35000, WAIT_MEDIA_MS = 25000;
 const $ = id => document.getElementById(id);
 const dbg = (...a) => { if (/[?&]debug\b/.test(location.search)) console.log('[RemotePlay]', ...a); };
@@ -4249,10 +4249,12 @@ function onPtrDown(e) {
   if (pcMode()) {
     if (e.button > 2) return;
     if (S.hid && !S.desktop && !document.pointerLockElement && isMousePtr(e)) { try { const r = video.requestPointerLock?.(); r && r.catch && r.catch(() => {}); } catch {} } // first click captures the mouse
-    const p = norm(e); S.lastMouse = p; S.mouseBtns.add(e.button);
+    S.mouseBtns.add(e.button);
     try { e.target.setPointerCapture?.(e.pointerId); } catch {}
     flushMouse();
-    mouseMsg({ a: 'down', b: e.button, x: p.x, y: p.y });
+    // Pointer lock reports clientX/Y as the element center; sending that would slam the phone cursor to mid-screen.
+    if (document.pointerLockElement) mouseMsg({ a: 'down', b: e.button });
+    else { const p = norm(e); S.lastMouse = p; mouseMsg({ a: 'down', b: e.button, x: p.x, y: p.y }); }
     return;
   }
   if (gaming() && S.lock && !S.edit) { if (isMousePtr(e)) { const m = ctrlsOf('mouse').find(c => c.button === e.button); if (m) tapDown(m); } return; }
@@ -4283,7 +4285,10 @@ function onPtrDown(e) {
 }
 function ptrMove(e) {
   if (pcMode()) {
-    if (S.lock && document.pointerLockElement) { S.pendingRel = { dx: (S.pendingRel ? S.pendingRel.dx : 0) + (e.movementX || 0), dy: (S.pendingRel ? S.pendingRel.dy : 0) + (e.movementY || 0) }; return; }
+    if (S.lock && document.pointerLockElement) {
+      if (S.lockIgnore && performance.now() < S.lockIgnore) return; // drop the lock-entry cursor warp, which would otherwise look like a jump to the center
+      S.pendingRel = { dx: (S.pendingRel ? S.pendingRel.dx : 0) + (e.movementX || 0), dy: (S.pendingRel ? S.pendingRel.dy : 0) + (e.movementY || 0) }; return;
+    }
     queueMouse(e); return;
   }
   if (gaming() && S.lock && document.pointerLockElement) return lookMove(e.movementX, e.movementY);
@@ -4312,9 +4317,10 @@ function flushPtrs() {
 function onPtrUp(e) {
   if (pcMode()) {
     if (!S.mouseBtns.has(e.button)) return;
-    const p = norm(e); S.lastMouse = p; flushMouse();
     S.mouseBtns.delete(e.button);
-    mouseMsg({ a: 'up', b: e.button, x: p.x, y: p.y });
+    flushMouse();
+    if (document.pointerLockElement) mouseMsg({ a: 'up', b: e.button });
+    else { const p = norm(e); S.lastMouse = p; mouseMsg({ a: 'up', b: e.button, x: p.x, y: p.y }); }
     return;
   }
   if (gaming() && isMousePtr(e)) for (const m of ctrlsOf('mouse')) if (m.button === e.button && RS(m).down) tapUp(m);
@@ -4337,9 +4343,9 @@ let wheelBusy = false;
 async function wheel(e) {
   if (!S.mode) return;
   if (pcMode()) {
-    const p = norm(e); S.lastMouse = p;
     const d = wheelLines(e);
-    mouseMsg({ a: 'wheel', dx: d.dx, dy: d.dy, x: p.x, y: p.y });
+    if (document.pointerLockElement) mouseMsg({ a: 'wheel', dx: d.dx, dy: d.dy });
+    else { const p = norm(e); S.lastMouse = p; mouseMsg({ a: 'wheel', dx: d.dx, dy: d.dy, x: p.x, y: p.y }); }
     return;
   }
   const r = contentRect();
@@ -4381,7 +4387,7 @@ function toggleLock() {
   if (!gaming()) return toast('Pointer lock is for the Gaming profile');
   if (document.pointerLockElement) document.exitPointerLock(); else video.requestPointerLock?.();
 }
-document.addEventListener('pointerlockchange', () => { S.lock = !!document.pointerLockElement; $('bLock').classList.toggle('on', S.lock); if (!S.lock) { S.pendingRel = null; const c = lookCtrl(); c && lookEnd(c); ctrlsOf('mouse').forEach(tapUp); } else toast(pcMode() ? 'Mouse captured. Press Esc to release' : 'Mouse look on. Press Esc to release'); });
+document.addEventListener('pointerlockchange', () => { S.lock = !!document.pointerLockElement; $('bLock').classList.toggle('on', S.lock); S.pendingRel = null; if (!S.lock) { S.lockIgnore = 0; const c = lookCtrl(); c && lookEnd(c); ctrlsOf('mouse').forEach(tapUp); } else { S.lockIgnore = performance.now() + 80; toast(pcMode() ? 'Mouse captured. Press Esc to release' : 'Mouse look on. Press Esc to release'); } });
 
 /* tap buttons */
 function setCls(c, on) { const el = layer.querySelector(`[data-id="${c.id}"]`); el && el.classList.toggle('p', on); }
