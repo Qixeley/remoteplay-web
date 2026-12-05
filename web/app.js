@@ -1,8 +1,8 @@
 'use strict';
 /* RemotePlay web client. See ../PROTOCOL.md for the wire contract. */
 /* ---- Release constants (edit here) ---- */
-const APP_VERSION = '1.5.1';
-const APK_URL = 'https://gofile.io/d/WWiJFSUJ'; // APK 1.6.1
+const APP_VERSION = '1.5.2';
+const APK_URL = 'https://gofile.io/d/ByISL3QN'; // APK 1.6.3
 const WAIT_PHONE_MS = 60000, WAIT_APPROVE_MS = 35000, WAIT_MEDIA_MS = 25000;
 const $ = id => document.getElementById(id);
 const dbg = (...a) => { if (/[?&]debug\b/.test(location.search)) console.log('[RemotePlay]', ...a); };
@@ -189,6 +189,7 @@ const S = {
   showCursor: store.get('showCursor') == null ? true : !!store.get('showCursor'), prevOrient: null,
   mouseBtns: new Set(), lastMouse: { x: 0.5, y: 0.5 }, pendingMouse: null, pendingRel: null,
   fitPref: ['fit', 'fill', 'stretch'].includes(store.get('fit', null)) ? store.get('fit') : null,
+  deskScale: ['small', 'normal', 'large'].includes(store.get('deskScale', 'normal')) ? store.get('deskScale') : 'normal',
   deskReq: null,
   hidCap: FORCE_HID, hid: false, hidWant: false, acks: new Map(), badge: !!store.get('badge', false),
   lastKa: 0, kaSeen: false, stale: false, reconn: null, up: false, rtcSess: null, lastTickAt: 0, lastSlow: 0, lastFlushAt: 0, kickT: 0, pendingMousePts: null,
@@ -207,6 +208,8 @@ function onDenied() { if (S.mode === 'rtc') connFail('The phone declined this co
 
 /* Native picture size: prefer phone-reported w/h, else the media element's dimensions. */
 function nativeSize() {
+  // Desktop: mouse 0..1 maps onto displayW×displayH when the phone sent them (APK 1.6.3+); else stream w/h.
+  if (S.desktop && S.displayW > 0 && S.displayH > 0) return { vw: S.displayW, vh: S.displayH };
   const vw = S.vw || (S.mode === 'lan' ? dcanvas.width : video.videoWidth) || (S.desktop ? 1920 : 16);
   const vh = S.vh || (S.mode === 'lan' ? dcanvas.height : video.videoHeight) || (S.desktop ? 1080 : 9);
   return { vw, vh };
@@ -262,7 +265,7 @@ function stageSize() {
   return { w: (box && box.clientWidth) || 1, h: (box && box.clientHeight) || 1 };
 }
 /* Size #surf for Fit (contain), Fill (cover) or Stretch, then CSS-rotate it. */
-function effectiveFit() { return S.fitPref || (S.desktop ? 'fill' : 'fit'); }
+function effectiveFit() { return S.fitPref || 'fit'; } // Fit (letterbox) is the default in phone and desktop mode so DeX UI is not cropped
 function applyRotation() {
   const surf = $('surf');
   if (!surf) return;
@@ -431,6 +434,9 @@ function showDesktopBtn() {
   if (b) b.hidden = !(S.desktopCap || FORCE_DESKTOP);
   const c = $('bCursor');
   if (c) { c.hidden = !S.desktop; c.classList.toggle('on', !!S.showCursor); }
+  const row = $('deskScaleRow');
+  if (row) row.hidden = !(S.desktop || S.desktopWant);
+  syncDeskScaleUI();
 }
 function setDesktopCaps(caps) {
   S.desktopCap = !!(caps && caps.desktop) || FORCE_DESKTOP;
@@ -438,18 +444,25 @@ function setDesktopCaps(caps) {
   if (!S.desktopCap && !FORCE_DESKTOP && (S.desktop || S.desktopWant)) applyDesktop(false, true);
 }
 /* Requested virtual-display size from a CSS pixel screen/view size and devicePixelRatio.
-   Keeps exact aspect, even numbers, long side at most 1920 (performance), min width 1280 when that
-   does not break the cap or the aspect. Also stays inside the APK 1.4.0 clamp box 640..3840 × 480..2160. */
+   Keeps exact aspect, even numbers, long side at least 1920 and at most 1920 (a smaller Chromebook
+   viewport such as 1366×768 is upscaled so DeX UI is not huge), min width 1280 when that does not
+   break the cap or the aspect. Also stays inside the APK 1.4.0 clamp box 640..3840 × 480..2160. */
 function desktopSize(sw, sh, dpr) {
   dpr = (dpr == null || !isFinite(+dpr) || +dpr <= 0) ? 1 : +dpr;
   let w = Math.max(1, (+sw || 1) * dpr), h = Math.max(1, (+sh || 1) * dpr);
-  const MAX_LONG = 1920, MIN_W = 1280, MAX_W = 3840, MAX_H = 2160, MIN_AW = 640, MIN_AH = 480;
+  // Long side is at least 1920 (a Chromebook CSS size like 1366×768 is too small for DeX) and at most 1920 (existing cap). Density is the phone's job.
+  const MAX_LONG = 1920, MIN_LONG = 1920, MIN_W = 1280, MAX_W = 3840, MAX_H = 2160, MIN_AW = 640, MIN_AH = 480;
   let scale = 1;
   const long = Math.max(w, h);
   if (long > MAX_LONG) scale = Math.min(scale, MAX_LONG / long);
   if (w * scale > MAX_W) scale = Math.min(scale, MAX_W / w);
   if (h * scale > MAX_H) scale = Math.min(scale, MAX_H / h);
   w *= scale; h *= scale;
+  const long2 = Math.max(w, h);
+  if (long2 < MIN_LONG) {
+    const up = MIN_LONG / long2;
+    if (w * up <= MAX_W && h * up <= MAX_H) { w *= up; h *= up; }
+  }
   if (w < MIN_W) {
     const up = MIN_W / w;
     if (Math.max(w * up, h * up) <= MAX_LONG + 0.5 && w * up <= MAX_W && h * up <= MAX_H) { w *= up; h *= up; }
@@ -503,7 +516,9 @@ function requestDesktop(on, opts) {
     ? ((opts && opts.size) || (opts && opts.fromScreen ? desktopSize(screen.width, screen.height, window.devicePixelRatio || 1) : targetDesktopSize()))
     : { w: 1920, h: 1080 };
   if (on) S.deskReq = { w: sz.w, h: sz.h };
-  ackedSend('display', { t: 'display', mode: S.desktopWant ? 'desktop' : 'phone', w: sz.w, h: sz.h }, { ms: 2000, onFail: () => {
+  const dmsg = { t: 'display', mode: S.desktopWant ? 'desktop' : 'phone', w: sz.w, h: sz.h };
+  if (on) dmsg.scale = deskScale(); // APK 1.6.3+ DeX zoom; older APKs ignore it
+  ackedSend('display', dmsg, { ms: 2000, onFail: () => {
     if (!S.desktopPending) return;
     S.desktopPending = false;
     if (b) b.disabled = false;
@@ -516,9 +531,13 @@ function onDisplayReply(m) {
   ackDone('display'); S.desktopPending = false;
   const b = $('bDesk'); if (b) b.disabled = false;
   if (m.ok === false) toast(m.err ? String(m.err) : 'Desktop mode failed', 4000);
+  if (m.displayW > 0 && m.displayH > 0) { S.displayW = +m.displayW; S.displayH = +m.displayH; }
+  if (m.dpi > 0) S.deskDpi = +m.dpi;
   if (m.w > 0 && m.h > 0) { S.vw = +m.w; S.vh = +m.h; }
+  if ((m.w > 0 && m.h > 0) || (m.displayW > 0 && m.displayH > 0)) applyRotation();
   // APK 1.4.0: `mode` is the mode now in effect, including after a late setup failure
   // (`{t:'display', mode:'phone', ok:false, err}` sent seconds after an initial ok:true).
+  // APK 1.6.3 may send this reply twice (immediate, then verified with displayW/displayH/dpi).
   if (m.mode === 'desktop' || m.mode === 'phone') {
     applyDesktop(m.mode === 'desktop', m.ok === false);
     return;
@@ -541,6 +560,7 @@ function applyDesktop(on, silent) {
     setOrient(S.prevOrient, true);
     S.prevOrient = null;
   }
+  if (!on) { S.displayW = S.displayH = 0; S.deskDpi = 0; }
   refreshDesktopUi();
   applyRotation();
   renderLayout();
@@ -573,6 +593,20 @@ function setFit(mode, silent) {
 function syncFitUI() {
   const cur = effectiveFit();
   document.querySelectorAll('#fitBar button').forEach(b => b.classList.toggle('on', b.dataset.fit === cur));
+}
+function deskScale() {
+  const v = S.deskScale || store.get('deskScale', 'normal');
+  return (v === 'small' || v === 'large') ? v : 'normal';
+}
+function syncDeskScaleUI() {
+  const cur = deskScale();
+  document.querySelectorAll('#deskScaleBar button').forEach(b => b.classList.toggle('on', b.dataset.scale === cur));
+}
+function setDeskScale(scale, silent) {
+  if (!['small', 'normal', 'large'].includes(scale)) return;
+  S.deskScale = scale; store.set('deskScale', scale); syncDeskScaleUI();
+  if (S.desktop || S.desktopWant) requestDesktop(true, { size: (S.deskReq && S.deskReq.w) ? S.deskReq : targetDesktopSize() });
+  if (!silent) toast(scale === 'small' ? 'DeX: larger UI' : scale === 'large' ? 'DeX: smaller UI' : 'DeX: normal UI');
 }
 function toggleLocalCursor() {
   S.showCursor = !S.showCursor; store.set('showCursor', S.showCursor); refreshDesktopUi();
@@ -1141,9 +1175,9 @@ function onPhoneMsgInner(m) {
   } else if (m.t === 'input' || m.t === 'hid') {
     onInputReply(m);
   } else if (m.t === 'apps' || m.t === 'launch' || m.t === 'fg' || m.t === 'orientation') {
-    if (m.t === 'fg') S.fg = m.pkg || null; // launcher / per-app UI is not built yet; the messages are accepted and ignored
+    if (m.t === 'fg') { S.fg = m.pkg || null; S.fgLabel = m.label || null; } // launcher / per-app UI is not built yet; the messages are accepted and ignored
   } else if (m.t === 'quality') {
-    diag('quality', JSON.stringify(m).slice(0, 120));
+    applyQualityReply(m);
   } else if (m.t === 'touchreset') {
     updateTouchChip(m.touch); toast(m.ok === false ? 'Touch reset failed' + (m.touch === 'dead' ? ': enable the accessibility service' : '') : 'Touch reset', 3000);
   } else if (m.t === 'stats') {
@@ -1379,7 +1413,7 @@ function teardown(keepUi) {
   video.hidden = false; dcanvas.hidden = true; $('bPreset').disabled = $('bFps').disabled = $('bRes').disabled = false;
   S.mode = null; onPhoneMsg.warned = false; S.audioAvailable = true; hideSoundPrompt(); hideAudioNote(); video.muted = true;
   $('vlayer').hidden = true; S.edit = false; S.rot = 0; S.vw = 0; S.vh = 0; S.phoneRot = null; S.blackout = false; closePip(true);
-  clearTimeout(S.deskT); clearTimeout(S.deskResizeT); S.desktop = S.desktopWant = S.desktopPending = false; S.desktopCap = FORCE_DESKTOP; S.prevOrient = null; S.deskReq = null; S.mouseBtns.clear(); S.pendingMouse = S.pendingRel = null;
+  clearTimeout(S.deskT); clearTimeout(S.deskResizeT); S.desktop = S.desktopWant = S.desktopPending = false; S.desktopCap = FORCE_DESKTOP; S.prevOrient = null; S.deskReq = null; S.displayW = S.displayH = 0; S.deskDpi = 0; S.mouseBtns.clear(); S.pendingMouse = S.pendingRel = null;
   const ed = $('bEdit'); if (ed) ed.hidden = false;
   refreshDesktopUi(); syncKeyboardLock();
   applyRotation(); setBlackout(false, { fromPhone: true }); { const b = $('bHid'); if (b) b.classList.remove('on'); }
@@ -1410,6 +1444,33 @@ function autoBitrateKbps(res, fps, wired) {
   if (wired) k *= 1.5;
   return Math.min(80000, Math.round(k));
 }
+function applyQualityReply(m) {
+  const a = m && m.applied && typeof m.applied === 'object' ? m.applied : null;
+  const src = m && m.source;
+  if (a && src === 'profile') applyAppliedQuality(a);
+  if (src === 'profile') toast('Phone applied saved quality for ' + (S.fgLabel || 'this game'));
+  else if (m && m.reason === 'thermal') toast('Phone lowered quality (heat)', 4000);
+  diag('quality', JSON.stringify(m).slice(0, 120));
+}
+function applyAppliedQuality(a) {
+  const q = $('bQuality'), fps = $('bFps'), res = $('bRes'), bit = $('bBitrate'), pre = $('bPreset');
+  const r = a.res != null ? +a.res : (a.width != null ? +a.width : NaN);
+  const f = a.fps != null ? +a.fps : NaN;
+  let sel = null;
+  if (f === 120 && r === 1080) sel = 'smooth120';
+  else if (r === 0) sel = 'native';
+  else if (r === 720 || r === 1080 || r === 1440) sel = String(r);
+  if (q && sel && [...q.options].some(o => o.value === sel)) q.value = sel;
+  if (fps && isFinite(f) && [...fps.options].some(o => o.value === String(f))) fps.value = String(f);
+  if (res && isFinite(r) && [...res.options].some(o => o.value === String(r))) res.value = String(r);
+  if (pre && a.preset) { const p = String(a.preset).toLowerCase(); if ([...pre.options].some(o => o.value === p)) pre.value = p; }
+  if (bit && a.maxKbps != null) { const mbps = +a.maxKbps > 0 ? Math.round(+a.maxKbps / 1000) : 0; if ([...bit.options].some(o => o.value === String(mbps))) bit.value = String(mbps); }
+  if (isFinite(f) && sel !== 'smooth120' && f !== 60) S.fpsUser = true;
+  if (a.mode === 'lowlat' || a.mode === 'low' || a.mode === 'smooth') {
+    const low = a.mode !== 'smooth';
+    if (S.lowLat !== low) { S.lowLat = low; applyLatency(); }
+  }
+}
 function qualityMessage(o) {
   const sel = o.sel || 'auto', userFps = o.fpsUser && +o.fps ? +o.fps : 0;
   let res, preset, fps;
@@ -1428,6 +1489,8 @@ function qualityMessage(o) {
   const m = { t: 'quality', preset, fps, res, width: res, mode: o.lowLat ? 'lowlat' : 'smooth', latency: o.lowLat ? 'low' : 'smooth', wired: !!o.wired };
   if (o.mbps > 0) { m.maxKbps = Math.round(o.mbps * 1000); m.bitrate = m.maxKbps * 1000; }
   if (o.lowLat) m.touchSmooth = 'off'; // low latency: the phone plays touch back immediately (no resampling delay); see PROTOCOL.md 10.4
+  if (sel === 'auto') m.auto = true; // APK 1.6.2+: do not let a saved per-game profile override Auto
+  if (sel === 'auto' || o.lowLat) m.remember = false; // do not save Auto / low-latency as a per-game profile
   return m;
 }
 function sendQuality() {
@@ -2423,6 +2486,7 @@ applyLatency(); $('bPip').onclick = togglePip;
 document.querySelectorAll('#orientHome button, #orientBar button').forEach(b => b.addEventListener('click', () => setOrient(b.dataset.orient)));
 syncOrientUI();
 document.querySelectorAll('#fitBar button').forEach(b => b.addEventListener('click', () => setFit(b.dataset.fit)));
+document.querySelectorAll('#deskScaleBar button').forEach(b => b.addEventListener('click', () => setDeskScale(b.dataset.scale)));
 syncFitUI();
 $('bOverlay').onclick = () => { $('overlay').hidden = !$('overlay').hidden; $('bOverlay').classList.toggle('on', !$('overlay').hidden); };
 $('bPad').onclick = () => { $('vpad').hidden = !$('vpad').hidden; $('bPad').classList.toggle('on', !$('vpad').hidden); };
@@ -2524,6 +2588,6 @@ initRelease(); showDesktopBtn(); showHidBtn(); syncFitUI(); refreshShortcutTitle
 function badge() { $('sigBadge').textContent = LOCAL_MODE ? 'Local mode: signaling via this phone, no internet needed' : settings.sig === 'own' ? 'Signaling: own server' : 'Signaling: public relay (ntfy)'; }
 badge(); drawQr(); renderDevices();
 // codecs info for debugging
-if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect, pictureRect, get layout() { return layout; }, maps, lookMove, releaseAll, setRootCaps, onPhoneMsg, hasRoot, rootSet, useProfile, PRESETS, sanitizeProfile, connType, Signal, LOCAL_MODE, iceServers, inSiteField, SITE_SHORTCUTS, isSiteShortcut, shortcutMod, shortcutHint, setDesktopCaps, toggleDesktop, requestDesktop, ptrs, touch, pidOf, setMenu, showBar, hideBar, ackedSend, ackDone, diag, DIAG, onDrop, resumeSession, qualityMessage, rankCodecs, preferCodecs, hwDecodable, probeWeakDecode, phoneLat, diagReport, flushAll, kickFlush, requestHid, applyHid, toggleHid, setHidCaps, onInputReply, applyLatency, sendQuality, flushPtrs, queueMouse, pcMode, checkStale, setBadge, updateStatsBadge, updateTouchChip, resetTouch, onScreenStick, floatJoyMove, lookEnd, sendInput, applyAudio, setAudio,  applyDesktop, onDisplayReply, FORCE_DESKTOP, mouseMsg, flushMouse, desktopSize, targetDesktopSize, maybeResendDesktop, effectiveFit, setFit, stageSize, joyRadii, joyTick, pollPad, deadStick, padToTouchOn };
+if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, nativeSize, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect, pictureRect, get layout() { return layout; }, maps, lookMove, releaseAll, setRootCaps, onPhoneMsg, hasRoot, rootSet, useProfile, PRESETS, sanitizeProfile, connType, Signal, LOCAL_MODE, iceServers, inSiteField, SITE_SHORTCUTS, isSiteShortcut, shortcutMod, shortcutHint, setDesktopCaps, toggleDesktop, requestDesktop, ptrs, touch, pidOf, setMenu, showBar, hideBar, ackedSend, ackDone, diag, DIAG, onDrop, resumeSession, qualityMessage, rankCodecs, preferCodecs, hwDecodable, probeWeakDecode, phoneLat, diagReport, flushAll, kickFlush, requestHid, applyHid, toggleHid, setHidCaps, onInputReply, applyLatency, sendQuality, flushPtrs, queueMouse, pcMode, checkStale, setBadge, updateStatsBadge, updateTouchChip, resetTouch, onScreenStick, floatJoyMove, lookEnd, sendInput, applyAudio, setAudio,  applyDesktop, onDisplayReply, FORCE_DESKTOP, mouseMsg, flushMouse, desktopSize, targetDesktopSize, maybeResendDesktop, effectiveFit, setFit, deskScale, setDeskScale, applyQualityReply, applyAppliedQuality, stageSize, joyRadii, joyTick, pollPad, deadStick, padToTouchOn };
 const pc = params.get('code');
 if (/^\d{6}$/.test(pc || '')) { boxes.forEach((b, i) => b.value = pc[i]); setTimeout(() => go(pc), 300); try { history.replaceState(null, '', location.pathname); } catch {} }
