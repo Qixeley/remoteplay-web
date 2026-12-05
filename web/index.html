@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RemotePlay — mirror and control your Android phone from any browser</title>
 <meta name="description" content="RemotePlay streams your Android screen to any browser with low latency and full touch, keyboard and gamepad control. Free, peer-to-peer, nothing stored.">
-<meta name="theme-color" content="#0b0c10">
+<meta name="theme-color" content="#08090b">
 <meta name="color-scheme" content="dark">
 <meta property="og:type" content="website"><meta property="og:site_name" content="RemotePlay">
 <meta property="og:title" content="RemotePlay — your Android phone in any browser">
@@ -11,155 +11,200 @@
 <meta name="twitter:card" content="summary"><meta name="twitter:title" content="RemotePlay — your Android phone in any browser">
 <meta name="twitter:description" content="Low-latency Android screen mirroring with touch, keyboard and gamepad control. Pair with a 6-digit code.">
 <meta name="referrer" content="no-referrer">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235e6ad2'/%3E%3Cpath d='M12 9l11 7-11 7z' fill='white'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234d8dff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='6' x2='10' y1='11' y2='11'/%3E%3Cline x1='8' x2='8' y1='9' y2='13'/%3E%3Cline x1='15' x2='15.01' y1='12' y2='12'/%3E%3Cline x1='18' x2='18.01' y1='10' y2='10'/%3E%3Cpath d='M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head><body>
 <div class="bg"></div>
 <main id="home" class="screen active">
-  <header class="top">
-    <div class="brand"><span class="logo">▶</span> RemotePlay</div>
-    <div class="top-r"><span id="sigBadge" class="pill" title="Signaling transport"></span><button id="btnSettings" class="ghost">Settings</button></div>
-  </header>
-  <section class="hero">
-    <h1>Your phone, <span class="grad">in any browser.</span></h1>
-    <p class="sub">Low-latency screen mirroring with touch, keyboard and gamepad control. Open the Android app, then enter the 6-digit code.</p>
-    <div class="card pair">
-      <label class="lbl">Pairing code</label>
-      <div id="codeBoxes" class="codeboxes"><input inputmode="numeric" maxlength="1" autocomplete="off"><input inputmode="numeric" maxlength="1"><input inputmode="numeric" maxlength="1"><span class="dash"></span><input inputmode="numeric" maxlength="1"><input inputmode="numeric" maxlength="1"><input inputmode="numeric" maxlength="1"></div>
-      <div class="orient-block">
-        <div class="seg-lbl">Orientation</div>
-        <div class="seg" id="orientHome" role="radiogroup" aria-label="Orientation">
-          <button type="button" data-orient="auto" class="on">Auto</button>
-          <button type="button" data-orient="portrait">Portrait</button>
-          <button type="button" data-orient="landscape">Landscape</button>
-        </div>
-        <p class="muted small" style="margin:8px 0 0">Auto follows the phone. Portrait and Landscape open the session in that shape (the picture is rotated if needed). You can change this anytime once connected.</p>
-      </div>
-      <div class="row">
-        <select id="profileSel" title="Profile"><option value="desktop">Desktop</option><option value="gaming">Gaming</option><option value="productivity">Productivity</option></select>
-        <button id="btnConnect" class="primary">Connect</button>
-      </div>
-      <p id="pairMsg" class="msg"></p>
-    </div>
-    <div class="card how">
-      <h3>How it works</h3>
-      <ol class="muted small steps">
-        <li><b>Get the app.</b> <a data-apk href="#" target="_blank">Download the Android app (APK)</a> and install it. Android may ask you to allow installs from your browser or files app. Version 1.2.0 installs over 1.1.0. If you're upgrading from 1.0.x, uninstall the old app first (that version used a different signing key), then install and re-enable the RemotePlay accessibility service.</li>
-        <li><b>Start sharing.</b> Open RemotePlay on the phone, allow screen capture, and allow <b>Microphone</b> if asked (needed so the phone can share its playback audio — the microphone itself is not used). Note the 6-digit code (or scan the QR below).</li>
-        <li><b>Connect.</b> Enter the code above. On the phone, tap <b>Allow</b> (you have 30 seconds). Video and controls then go straight between your phone and this browser.</li>
-      </ol>
-      <p class="muted small" style="margin:10px 0 0"><b>Privacy:</b> the code is exchanged through the public <code>ntfy.sh</code> relay, so anyone who guesses it during pairing could try to connect — keep the app on the pairing screen only while you are connecting. Screen video, audio and controls are sent peer-to-peer over encrypted WebRTC and never touch our servers. This site stores nothing on a server; saved devices and settings stay in your browser (localStorage).</p>
-      <p class="muted small" style="margin:8px 0 0"><b>Shortcuts</b> (while connected; plain keys always go to the phone or the key mapper): <b>Alt+R</b> rotate view, <b>Alt+P</b> picture-in-picture, <b>Alt+M</b> phone sound, <b>Alt+B</b> blackout, <b>Alt+`</b> mouse look. In <b>Desktop mode</b> (DeX / Android desktop) the same shortcuts are <b>Ctrl+Alt+key</b>, so Alt+letter reaches the desktop. Esc exits pointer lock or fullscreen.</p>
-    </div>
-    <div class="grid2">
-      <div class="card"><h3>Scan to pair from your phone</h3><p class="muted small">The QR encodes this site and a fresh code. In the app, choose <b>Scan QR</b>.</p>
-        <div class="qrwrap"><div id="qr"></div><div><div class="muted small">Your session code</div><div id="qrCode" class="bigcode">------</div><button id="btnNewCode" class="ghost small">New code</button></div></div>
-        <button id="btnHostCode" class="secondary">Wait for phone with this code</button></div>
-      <div class="card"><h3>Saved devices</h3><div id="devices" class="devices"></div></div>
-    </div>
-    <div class="card lan"><h3>Direct LAN <span class="pill">RemotePhone-style apps</span></h3>
-      <p class="muted small">For other RemotePhone-style apps only (not the RemotePlay APK's wired page). Connect straight to a phone WebSocket on port 8765. From this hosted https site the browser requires <b>wss</b> and a once-trusted certificate. For RemotePlay wired/USB mode, open <code>http://&lt;gateway IP&gt;:8765/</code> instead (see below).</p>
-      <div class="row lanrow"><input id="lanHost" placeholder="Phone IP, e.g. 192.168.1.42"><input id="lanPort" value="8765" class="portin"></div>
-      <input id="lanFp" class="fp" placeholder="Certificate SHA-256 fingerprint (optional, recommended)" spellcheck="false">
-      <div class="row lanrow"><button id="btnTrust" class="secondary" style="margin-top:10px">1 · Open phone to trust certificate</button><button id="btnLan" class="primary" style="margin-top:10px">2 · Connect</button></div>
-      <p class="muted small">Step 1 opens <code>https://&lt;phone-ip&gt;:8765</code> in a new tab. Accept the browser warning (Advanced → Proceed), close that tab, then press Connect. Plain <code>ws://</code> is blocked by browsers on https pages (mixed content), so only wss phones work from the hosted site. Run this app from <code>http://localhost</code> to reach ws:// phones. Multi-touch / WASD layout needs the WebRTC path; Direct LAN is single-touch.</p>
-    </div>
-    <details class="card usbhelp"><summary><b>Lowest latency: USB tethering (wired)</b></summary>
-      <ol class="small muted">
-        <li>Plug the phone into the computer with a data-capable USB cable.</li>
-        <li>On the phone: Settings → Network &amp; internet → Hotspot &amp; tethering → <b>USB tethering</b> (turn on).</li>
-        <li>On a Chromebook: Settings → Network → Ethernet, and copy the <b>gateway IP</b> (that is the phone). On other computers, the USB-tether gateway or the phone's shown IP.</li>
-        <li>Open <code>http://&lt;gateway IP&gt;:8765/</code> in the browser — plain <b>http</b>, port <b>8765</b> (not https, not 8443). The phone serves this page; no internet needed.</li>
-        <li>Enter the 6-digit code from the RemotePlay app. The toolbar badge should read <b>Wired/LAN direct</b>.</li>
-      </ol>
-      <div class="row lanrow"><input id="wiredHost" placeholder="Gateway / phone IP, e.g. 192.168.42.129"><button type="button" id="btnWiredOpen" class="secondary">Open http://…:8765/</button></div>
-      <p class="small muted">School-managed Chromebooks and some work PCs block USB tethering. If Ethernet never appears, it is blocked by policy — use the same Wi-Fi, or open <code>http://&lt;phone-IP&gt;:8765/</code> on the LAN.</p>
-    </details>
+  <section class="hero connect">
+    <div class="mark" data-icon="logo" aria-hidden="true"></div>
+    <h1 class="wordmark">RemotePlay</h1>
+    <div id="codeBoxes" class="codeboxes" aria-label="Pairing code"><input inputmode="numeric" maxlength="1" autocomplete="off" aria-label="Digit 1"><input inputmode="numeric" maxlength="1" aria-label="Digit 2"><input inputmode="numeric" maxlength="1" aria-label="Digit 3"><span class="dash"></span><input inputmode="numeric" maxlength="1" aria-label="Digit 4"><input inputmode="numeric" maxlength="1" aria-label="Digit 5"><input inputmode="numeric" maxlength="1" aria-label="Digit 6"></div>
+    <button id="btnConnect" class="primary">Connect</button>
+    <p id="pairMsg" class="msg"></p>
 
-    <p class="muted small foot"><span id="ver"></span> · Network: phone and browser need internet access to STUN/signaling. Same Wi-Fi gives lowest latency; across the internet add a TURN server in Settings (expect higher latency).</p>
+    <details class="moreways">
+      <summary>More ways to connect</summary>
+      <div class="moreways-body">
+        <div class="moreways-row">
+          <span id="sigBadge" class="pill" title="Signaling transport"></span>
+          <button id="btnSettings" class="ghost" type="button"><span class="ico" data-icon="settings"></span> Settings</button>
+        </div>
+
+        <div class="orient-block">
+          <div class="seg-lbl">Orientation</div>
+          <div class="seg" id="orientHome" role="radiogroup" aria-label="Orientation">
+            <button type="button" data-orient="auto" class="on">Auto</button>
+            <button type="button" data-orient="portrait">Portrait</button>
+            <button type="button" data-orient="landscape">Landscape</button>
+          </div>
+        </div>
+        <div class="row">
+          <label class="field">Profile
+            <select id="profileSel" title="Profile"><option value="desktop">Desktop</option><option value="gaming">Gaming</option><option value="productivity">Productivity</option></select>
+          </label>
+        </div>
+
+        <div class="block">
+          <h3>Scan to pair from your phone</h3>
+          <p class="muted small">The QR encodes this site and a fresh code. In the app, choose <b>Scan QR</b>.</p>
+          <div class="qrwrap"><div id="qr"></div><div><div class="muted small">Your session code</div><div id="qrCode" class="bigcode">------</div><button id="btnNewCode" class="ghost small">New code</button></div></div>
+          <button id="btnHostCode" class="secondary">Wait for phone with this code</button>
+        </div>
+
+        <div class="block"><h3>Saved devices</h3><div id="devices" class="devices"></div></div>
+
+        <div class="block lan"><h3><span class="ico" data-icon="wired"></span> Direct LAN</h3>
+          <p class="muted small">For other RemotePhone-style apps only (not the RemotePlay APK's wired page). Connect straight to a phone WebSocket on port 8765. From this hosted https site the browser requires <b>wss</b> and a once-trusted certificate. For RemotePlay wired/USB mode, open <code>http://&lt;gateway IP&gt;:8765/</code> instead.</p>
+          <div class="row lanrow"><input id="lanHost" placeholder="Phone IP, e.g. 192.168.1.42"><input id="lanPort" value="8765" class="portin"></div>
+          <input id="lanFp" class="fp" placeholder="Certificate SHA-256 fingerprint (optional, recommended)" spellcheck="false">
+          <div class="row lanrow"><button id="btnTrust" class="secondary">1. Open phone to trust certificate</button><button id="btnLan" class="primary">2. Connect</button></div>
+          <p class="muted small">Step 1 opens <code>https://&lt;phone-ip&gt;:8765</code> in a new tab. Accept the browser warning, close that tab, then press Connect.</p>
+        </div>
+
+        <details class="block usbhelp"><summary><span class="ico" data-icon="wired"></span> USB tethering (wired)</summary>
+          <ol class="small muted">
+            <li>Plug the phone into the computer with a data-capable USB cable.</li>
+            <li>On the phone: Settings, Network and internet, Hotspot and tethering, <b>USB tethering</b>.</li>
+            <li>On a Chromebook: Settings, Network, Ethernet, and copy the <b>gateway IP</b>.</li>
+            <li>Open <code>http://&lt;gateway IP&gt;:8765/</code> — plain <b>http</b>, port <b>8765</b>.</li>
+            <li>Enter the 6-digit code from the RemotePlay app.</li>
+          </ol>
+          <div class="row lanrow"><input id="wiredHost" placeholder="Gateway / phone IP, e.g. 192.168.42.129"><button type="button" id="btnWiredOpen" class="secondary">Open http://...:8765/</button></div>
+        </details>
+
+        <div class="block how">
+          <h3>How it works</h3>
+          <ol class="muted small steps">
+            <li><b>Get the app.</b> <a data-apk href="#" target="_blank">Download the Android app (APK)</a> and install it.</li>
+            <li><b>Start sharing.</b> Open RemotePlay on the phone and note the 6-digit code.</li>
+            <li><b>Connect.</b> Enter the code above. On the phone, tap <b>Allow</b>.</li>
+          </ol>
+          <p class="muted small">Shortcuts while connected: <b>Alt+R</b> rotate, <b>Alt+P</b> picture-in-picture, <b>Alt+M</b> sound, <b>Alt+B</b> blackout, <b>Alt+`</b> mouse look. In Desktop mode they are <b>Ctrl+Alt+key</b>.</p>
+        </div>
+      </div>
+    </details>
+    <p class="muted small foot"><span id="ver"></span></p>
   </section>
 </main>
 
 <main id="session" class="screen">
-  <div id="stage" class="stage">
+  <div id="stage" class="stage" tabindex="-1">
     <div id="bar" class="bar">
-      <div class="bar-in">
-        <span id="devName" class="devname">Phone</span>
-        <div class="seg compact" id="orientBar" role="radiogroup" aria-label="Orientation">
-          <button type="button" data-orient="auto" class="on">Auto</button>
-          <button type="button" data-orient="portrait">Portrait</button>
-          <button type="button" data-orient="landscape">Landscape</button>
+      <div class="bar-in" role="toolbar" aria-label="Session controls">
+        <button id="bAudio" class="ib" title="Phone sound (Alt+M)" aria-label="Sound"><span class="ico" data-icon="sound-on"></span></button>
+        <button id="bFull" class="ib" title="Fullscreen" aria-label="Fullscreen"><span class="ico" data-icon="fullscreen"></span></button>
+        <button id="bEdit" class="ib" title="Edit button layout (right-click: reset profile)" aria-label="Edit layout"><span class="ico" data-icon="edit"></span></button>
+        <button id="bLock" class="ib" title="Mouse look (Alt+`)" aria-label="Mouse look"><span class="ico" data-icon="mouselook"></span></button>
+        <button id="bDesk" class="ib" title="Desktop mode" aria-label="Desktop mode" hidden><span class="ico" data-icon="desktop"></span></button>
+        <button id="bHid" class="ib" title="PC input: keyboard and mouse act like a real keyboard and mouse on the phone" aria-label="PC input" hidden><span class="ico" data-icon="keyboard"></span></button>
+        <button id="bMore" class="ib" title="More" aria-label="More" aria-haspopup="true" aria-expanded="false"><span class="ico" data-icon="more"></span></button>
+        <button id="bEnd" class="ib danger" title="Disconnect" aria-label="Disconnect"><span class="ico" data-icon="disconnect"></span></button>
+      </div>
+      <div id="menu" class="menu" hidden role="menu">
+        <div class="menu-head"><span id="devName" class="devname">Phone</span><span id="netBadge" class="net-badge" hidden></span></div>
+
+        <div class="msec">
+          <div class="mrow"><span class="mlbl">Volume</span><input id="bVol" type="range" min="0" max="100" value="100" step="1" title="Volume" aria-label="Phone volume"></div>
+          <div class="mrow"><span class="mlbl">Phone media</span>
+            <span class="media-btns">
+              <button type="button" id="bPrev" class="ib sm" title="Previous" aria-label="Previous"><span class="ico" data-icon="prev"></span></button>
+              <button type="button" id="bPlay" class="ib sm" title="Play / pause" aria-label="Play or pause"><span class="ico" data-icon="play"></span></button>
+              <button type="button" id="bNext" class="ib sm" title="Next" aria-label="Next"><span class="ico" data-icon="next"></span></button>
+            </span>
+          </div>
+          <span id="audioNote" class="audio-note" hidden>Sound not available (allow Microphone on the phone, or this app blocks recording)</span>
         </div>
-        <div class="seg compact" id="fitBar" role="radiogroup" aria-label="Picture fit">
-          <button type="button" data-fit="fit" title="Fit — show the whole picture (letterbox)">Fit</button>
-          <button type="button" data-fit="fill" title="Fill — crop to fill the screen">Fill</button>
-          <button type="button" data-fit="stretch" title="Stretch — fill the screen, may distort">Stretch</button>
+
+        <div class="msec">
+          <div class="mrow"><span class="mlbl">Orientation</span>
+            <div class="seg compact" id="orientBar" role="radiogroup" aria-label="Orientation">
+              <button type="button" data-orient="auto" class="on">Auto</button>
+              <button type="button" data-orient="portrait">Portrait</button>
+              <button type="button" data-orient="landscape">Landscape</button>
+            </div></div>
+          <div class="mrow"><span class="mlbl">Picture</span>
+            <div class="seg compact" id="fitBar" role="radiogroup" aria-label="Picture fit">
+              <button type="button" data-fit="fit" title="Fit: show the whole picture (letterbox)"><span class="ico" data-icon="fit"></span>Fit</button>
+              <button type="button" data-fit="fill" title="Fill: crop to fill the screen"><span class="ico" data-icon="fill"></span>Fill</button>
+              <button type="button" data-fit="stretch" title="Stretch: fill the screen, may distort"><span class="ico" data-icon="stretch"></span>Stretch</button>
+            </div></div>
         </div>
-        <button id="bAudio" title="Phone sound (Alt+M)">🔇</button>
-        <input id="bVol" type="range" min="0" max="100" value="100" step="1" title="Volume" aria-label="Phone volume">
-        <span class="media-btns" title="Phone media controls">
-          <button type="button" id="bPrev" title="Previous">⏮</button>
-          <button type="button" id="bPlay" title="Play / pause">⏯</button>
-          <button type="button" id="bNext" title="Next">⏭</button>
-        </span>
-        <span id="audioNote" class="audio-note" hidden>Sound not available (allow Microphone on the phone, or this app blocks recording)</span>
-        <button id="bPad" title="Virtual gamepad">🎮</button>
-        <button id="bOverlay" title="Performance overlay">📊</button>
-        <select id="bProfile"><option value="desktop">Desktop</option><option value="gaming">Gaming</option><option value="productivity">Productivity</option></select>
-        <select id="bPreset"><option value="quality">Quality</option><option value="balanced" selected>Balanced</option><option value="performance">Performance</option><option value="gaming">Gaming</option></select>
-        <select id="bFps"><option>30</option><option selected>60</option><option>90</option><option>120</option></select>
-        <select id="bRes"><option value="720">720p</option><option value="1080" selected>1080p</option><option value="1440">1440p</option></select>
-        <button id="bShot" title="Screenshot">📷</button>
-        <button id="bRec" title="Record">⏺</button>
-        <button id="bClip" title="Send clipboard to phone">📋</button>
-        <button id="bFile" title="Send file">📎</button>
-        <button id="bEdit" title="Edit key-mapper layout (right-click: reset profile)">✏️</button>
-        <button id="bLock" title="Pointer-lock camera (Alt+`)">🖱</button>
-        <button id="bRot" title="Rotate view (Alt+R)">↻ 0°</button>
-        <button id="bPip" class="pip-btn" title="Pop out picture-in-picture (Alt+P)">
-          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="3" width="14" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8" y="7.5" width="6" height="4.5" rx="0.8" fill="currentColor"/></svg>
-          Pop out
-        </button>
-        <span id="netBadge" class="net-badge" hidden></span>
-        <button id="bLow" title="Low-latency mode">⚡</button>
-        <button id="bRoot" title="Root options" hidden>🔓</button>
-        <button id="bDesk" title="Desktop mode" hidden>🖥</button>
-        <button id="bCursor" title="Show local cursor" hidden>↖</button>
-        <button id="bBlack" title="Blackout phone screen (Alt+B)">⬛</button>
-        <button id="bFull" title="Fullscreen">⛶</button>
-        <button id="bEnd" class="danger" title="Disconnect">Disconnect</button>
+
+        <div class="msec">
+          <div class="mrow"><span class="mlbl">Quality</span>
+            <select id="bQuality" title="Stream quality"><option value="auto">Auto</option><option value="720">720p 60</option><option value="1080">1080p 60</option><option value="1440">1440p 60</option><option value="native">Native</option><option value="smooth120">1080p 120</option></select></div>
+          <div class="mrow"><span class="mlbl">Frame rate</span>
+            <select id="bFps" title="Frame rate cap"><option>30</option><option selected>60</option><option>90</option><option>120</option></select></div>
+          <div class="mrow"><span class="mlbl">Bitrate cap</span>
+            <select id="bBitrate" title="Bitrate cap"><option value="0">Auto</option><option value="10">10 Mbps</option><option value="20">20 Mbps</option><option value="40">40 Mbps</option><option value="60">60 Mbps</option></select></div>
+          <div class="mrow"><span class="mlbl">Profile</span>
+            <select id="bProfile"><option value="desktop">Desktop</option><option value="gaming">Gaming</option><option value="productivity">Productivity</option></select></div>
+          <details class="adv"><summary>Advanced quality</summary>
+            <div class="mrow"><span class="mlbl">Preset</span>
+              <select id="bPreset"><option value="quality">Quality</option><option value="balanced" selected>Balanced</option><option value="performance">Performance</option><option value="gaming">Gaming</option></select></div>
+            <div class="mrow"><span class="mlbl">Resolution</span>
+              <select id="bRes"><option value="720">720p</option><option value="1080" selected>1080p</option><option value="1440">1440p</option><option value="0">Native</option></select></div>
+          </details>
+        </div>
+
+        <div class="msec list">
+          <button id="bRot" class="mi" title="Rotate view (Alt+R)"><span class="ico" data-icon="rotate"></span><span class="mlabel">Rotate view</span><small id="rotVal" class="mval">0°</small><kbd data-k="R">Alt+R</kbd></button>
+          <button id="bPip" class="mi pip-btn" title="Pop out picture-in-picture (Alt+P)"><span class="ico" data-icon="pip"></span><span class="mlabel">Pop out</span><kbd data-k="P">Alt+P</kbd></button>
+          <button id="bBlack" class="mi" title="Blackout phone screen (Alt+B)"><span class="ico" data-icon="blackout-on"></span><span class="mlabel">Blackout phone screen</span><kbd data-k="B">Alt+B</kbd></button>
+          <button id="bLow" class="mi" title="Low-latency mode"><span class="ico" data-icon="lowlatency"></span><span class="mlabel">Latency: low</span></button>
+          <button id="bTouchReset" class="mi" title="Reset the phone's touch injection"><span class="ico" data-icon="touchreset"></span><span class="mlabel">Reset touch</span></button>
+          <button id="bShot" class="mi" title="Screenshot"><span class="ico" data-icon="screenshot"></span><span class="mlabel">Screenshot</span></button>
+          <button id="bRec" class="mi" title="Record"><span class="ico" data-icon="record"></span><span class="mlabel">Record</span></button>
+          <button id="bClip" class="mi" title="Send clipboard to phone"><span class="ico" data-icon="clipboard"></span><span class="mlabel">Send clipboard</span></button>
+          <button id="bFile" class="mi" title="Send file"><span class="ico" data-icon="file"></span><span class="mlabel">Send file</span></button>
+          <button id="bPad" class="mi" title="On-screen gamepad"><span class="ico" data-icon="gamepad"></span><span class="mlabel">Gamepad</span></button>
+          <button id="bOverlay" class="mi" title="Performance overlay"><span class="ico" data-icon="stats"></span><span class="mlabel">Stats overlay</span></button>
+          <button id="bBadge" class="mi" title="Small ping / FPS badge"><span class="ico" data-icon="badge"></span><span class="mlabel">Ping and FPS badge</span></button>
+          <button id="bCursor" class="mi" title="Show local cursor" hidden><span class="ico" data-icon="cursor-show"></span><span class="mlabel">Local cursor</span></button>
+          <button id="bRoot" class="mi" title="Root options" hidden><span class="ico" data-icon="root"></span><span class="mlabel">Root options</span></button>
+        </div>
+        <p class="mfoot">Shortcuts: <kbd data-k="M">Alt+M</kbd> sound, <kbd data-k="`">Alt+`</kbd> mouse look.</p>
+
+        <details id="diagBox" class="adv diag"><summary>Diagnostics</summary>
+          <textarea id="diagText" readonly rows="7" spellcheck="false" aria-label="Diagnostics log"></textarea>
+          <div class="mrow"><button type="button" id="diagCopy" class="small">Copy</button></div>
+        </details>
       </div>
     </div>
     <div id="view" class="view">
-      <button type="button" id="barHandle" class="bar-handle" title="Show toolbar" hidden>▾</button>
-    <div id="surf">
-      <video id="video" autoplay playsinline muted></video>
-      <canvas id="dcanvas" hidden></canvas>
-      <div id="vlayer" class="vlayer" hidden></div>
-    </div>
-    <div id="connecting" class="connecting" role="status" aria-live="polite"><div class="spinner"></div><div id="connText">Waiting for phone…</div><div class="connbtns"><button id="btnRetry" class="primary">Retry</button><button id="btnCancel" class="ghost">Cancel</button></div></div>
-    
-    <div id="vpad" class="vpad" hidden>
-      <div class="stick" id="stickL"><i></i></div><div class="stick" id="stickR"><i></i></div>
-      <div class="dpad"><b data-b="12">▲</b><b data-b="14">◀</b><b data-b="15">▶</b><b data-b="13">▼</b></div>
-      <div class="abxy"><b data-b="3">Y</b><b data-b="2">X</b><b data-b="1">B</b><b data-b="0">A</b></div>
-      <div class="shoulders"><b data-b="4">LB</b><b data-b="6">LT</b><b data-b="5">RB</b><b data-b="7">RT</b></div>
-      <div class="mid"><b data-b="8">⧉</b><b data-b="9">☰</b></div>
-    </div>
-    <div id="mapper" class="mapper" hidden>
-      <div class="mp-row"><b>Key mapper</b><select id="mpProfile"></select><button type="button" id="mpNew">New</button><button type="button" id="mpRename">Rename</button><button type="button" id="mpDel">Delete</button></div>
-      <div class="mp-row"><button type="button" id="mpAddTap">+ Button</button><button type="button" id="mpAddJoy">+ Joystick</button><button type="button" id="mpAddLook">+ Camera</button><button type="button" id="mpAddClick">+ Click</button><select id="mpPreset"></select></div>
-      <div id="mpInsp" class="mp-insp"></div>
-      <div class="mp-row"><label class="chk"><input type="checkbox" id="mpLabels"> Show overlay while playing</label><label class="chk"><input type="checkbox" id="mpPadTouch"> Controller drives touch layout</label><button type="button" id="mpExport">Export</button><button type="button" id="mpImport">Import</button><button type="button" id="mpDone" class="primary">Done</button></div>
-      <input type="file" id="mpFile" accept=".json,application/json" hidden>
-    </div>
-    <div id="rootPanel" class="mapper rootp" hidden><div class="mp-row"><b>Root options</b><button type="button" onclick="this.closest('.rootp').hidden=true">✕</button></div><div id="rootList" class="mp-insp"></div></div>
-    <div id="overlay" class="overlay" hidden><div>FPS <b id="oFps">–</b></div><div>Latency <b id="oLat">–</b></div><div>Bitrate <b id="oBr">–</b></div><div>Temp <b id="oTemp">–</b></div><div>Codec <b id="oCodec">–</b></div><div>Battery <b id="oBat">–</b></div><div id="oHeat" class="heat" hidden>🔥 Phone is hot</div></div>
-    <div id="toast" class="toast"></div>
-    <button type="button" id="soundPrompt" class="sound-prompt" hidden>Click to enable sound</button>
-    <div id="pipPlaceholder" class="pip-ph" hidden>Playing in a pop-out window. Close it or press <b>Pop out</b> again to return.</div>
-    <div id="drop" class="drop" hidden>Drop file to send to phone</div>
-    <input type="file" id="fileIn" hidden>
+      <button type="button" id="barHandle" class="bar-handle" title="Show controls" aria-label="Show controls" hidden><span class="ico" data-icon="chevron-down"></span></button>
+      <div id="surf">
+        <video id="video" autoplay playsinline muted></video>
+        <canvas id="dcanvas" hidden></canvas>
+        <div id="vlayer" class="vlayer" hidden></div>
+      </div>
+      <div id="connecting" class="connecting" role="status" aria-live="polite"><div class="spinner"></div><div id="connText">Waiting for phone…</div><div class="connbtns"><button id="btnRetry" class="primary">Retry</button><button id="btnCancel" class="ghost">Cancel</button></div></div>
+      <div id="reconn" class="reconn" role="status" aria-live="polite" hidden><div class="spinner sm"></div><span id="reconnText">Reconnecting…</span></div>
+      <div id="perfBadge" class="perf-badge" hidden>–</div>
+      <button id="touchChip" class="touch-chip" hidden></button>
+
+      <div id="vpad" class="vpad" hidden>
+        <div class="stick" id="stickL"><i></i></div><div class="stick" id="stickR"><i></i></div>
+        <div class="dpad"><b data-b="12">Up</b><b data-b="14">Left</b><b data-b="15">Right</b><b data-b="13">Down</b></div>
+        <div class="abxy"><b data-b="3">Y</b><b data-b="2">X</b><b data-b="1">B</b><b data-b="0">A</b></div>
+        <div class="shoulders"><b data-b="4">LB</b><b data-b="6">LT</b><b data-b="5">RB</b><b data-b="7">RT</b></div>
+        <div class="mid"><b data-b="8">Back</b><b data-b="9">Menu</b></div>
+      </div>
+      <div id="mapper" class="mapper" hidden>
+        <div class="mp-row"><b>Key mapper</b><select id="mpProfile"></select><button type="button" id="mpNew">New</button><button type="button" id="mpRename">Rename</button><button type="button" id="mpDel">Delete</button></div>
+        <div class="mp-row"><button type="button" id="mpAddTap">+ Button</button><button type="button" id="mpAddJoy">+ Joystick</button><button type="button" id="mpAddLook">+ Camera</button><button type="button" id="mpAddClick">+ Click</button><select id="mpPreset"></select></div>
+        <div id="mpInsp" class="mp-insp"></div>
+        <div class="mp-row"><label class="chk"><input type="checkbox" id="mpLabels"> Show overlay while playing</label><label class="chk"><input type="checkbox" id="mpPadTouch"> Controller drives touch layout</label><button type="button" id="mpExport">Export</button><button type="button" id="mpImport">Import</button><button type="button" id="mpDone" class="primary">Done</button></div>
+        <input type="file" id="mpFile" accept=".json,application/json" hidden>
+      </div>
+      <div id="rootPanel" class="mapper rootp" hidden><div class="mp-row"><b>Root options</b><button type="button" class="ib sm" aria-label="Close" onclick="this.closest('.rootp').hidden=true"><span class="ico" data-icon="close"></span></button></div><div id="rootList" class="mp-insp"></div></div>
+      <div id="overlay" class="overlay" hidden><div>Resolution <b id="oRes">–</b></div><div>FPS <b id="oFps">–</b></div><div>Latency <b id="oLat">–</b></div><div>Bitrate <b id="oBr">–</b></div><div>Dropped <b id="oDrop">–</b></div><div>Codec <b id="oCodec">–</b></div><div>Encoder <b id="oEnc">–</b></div><div>Temp <b id="oTemp">–</b></div><div>Battery <b id="oBat">–</b></div><div id="oHeat" class="heat" hidden>Phone is hot</div></div>
+      <div id="toast" class="toast"></div>
+      <button type="button" id="soundPrompt" class="sound-prompt" hidden>Click to enable sound</button>
+      <div id="pipPlaceholder" class="pip-ph" hidden>Playing in a pop-out window. Close it or press <b>Pop in</b> to return.</div>
+      <div id="drop" class="drop" hidden>Drop file to send to phone</div>
+      <input type="file" id="fileIn" hidden>
     </div>
   </div>
 </main>
@@ -170,7 +215,7 @@
     <select id="sSig"><option value="ntfy">Public relay via ntfy.sh (default, no server needed)</option><option value="own">Own signaling server (WebSocket)</option></select></label>
   <label>Own signaling URL <input id="sWs" placeholder="wss://your-server.example"></label>
   <label>STUN <input id="sStun" placeholder="stun:stun.l.google.com:19302"></label>
-  <label>Preferred video codec <select id="sCodec"><option value="h264">H.264 (default, most compatible)</option><option value="auto">Best available (AV1 &gt; H.265 &gt; H.264)</option></select></label>
+  <label>Preferred video codec <select id="sCodec"><option value="auto">Auto: best this browser decodes in hardware (AV1 &gt; H.265 &gt; VP9 &gt; H.264)</option><option value="h264">H.264 only (most compatible)</option></select></label>
   <label class="chk"><input type="checkbox" id="sLocal"> Local only ICE (no STUN — LAN / USB tether / hotspot only, lowest latency)</label>
   <label>TURN URL (optional) <input id="sTurn" placeholder="turn:turn.example.com:3478"></label>
   <label>TURN username <input id="sTu"></label>
@@ -178,5 +223,6 @@
   <div class="row"><button value="cancel" class="ghost">Cancel</button><button id="sSave" value="ok" class="primary">Save</button></div>
 </form></dialog>
 <script src="vendor/qrcode.js"></script>
+<script src="icons-data.js"></script>
 <script src="app.js"></script>
 </body></html>
