@@ -69,6 +69,10 @@ Matches APK 1.3.0. Local/wired mode uses plain `http://<gateway-IP>:8765/` (WebS
 Key mapper (pencil icon in the toolbar, Gaming profile), ICE-type badge, low-latency toggle (lightning icon), local/offline mode and Root panel — see `PROTOCOL.md` §6. Tests: `server/keymapper-e2e.js`, `server/ntfy-fallback-e2e.js`, `server/toolbar-hit-e2e.js`.
 
 
+## 1.4.2
+
+Download link points at [APK 1.5.4](https://gofile.io/d/kGdyft3X). If the phone replies with `backend:'a11y'`, the site shows that PC input is using the accessibility fallback (not a real keyboard).
+
 ## 1.4.0
 
 * Minimal redesign: near-black, one accent, system font. The connect screen is a logo, a big code input and Connect; QR/host, LAN, wired, orientation and settings live under "More ways to connect". In a stream a slim floating icon bar hides after 2 s idle (and in fullscreen); everything else is in the labeled "more" menu with shortcut hints.

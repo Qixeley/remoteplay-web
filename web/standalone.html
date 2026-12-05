@@ -2677,8 +2677,8 @@ const RP_ICONS = {"logo":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/200
 <script>'use strict';
 /* RemotePlay web client. See ../PROTOCOL.md for the wire contract. */
 /* ---- Release constants (edit here) ---- */
-const APP_VERSION = '1.4.1';
-const APK_URL = 'https://gofile.io/d/TKYs3t0e'; // APK 1.5.2
+const APP_VERSION = '1.4.2';
+const APK_URL = 'https://gofile.io/d/kGdyft3X'; // APK 1.5.4
 const WAIT_PHONE_MS = 60000, WAIT_APPROVE_MS = 35000, WAIT_MEDIA_MS = 25000;
 const $ = id => document.getElementById(id);
 const dbg = (...a) => { if (/[?&]debug\b/.test(location.search)) console.log('[RemotePlay]', ...a); };
@@ -3289,6 +3289,7 @@ function onInputReply(m) {
   if (on === S.hid) { S.hidWant = S.hid; syncHidUi(); return; }
   applyHid(on);
   if (on && m.backend === 'inject') toast('PC input is using the fallback injector' + (m.err ? ': ' + m.err : ''), 4000);
+  if (on && m.backend === 'a11y') toast('PC input is using accessibility fallback (not a real keyboard)' + (m.err ? ': ' + m.err : ''), 4000);
 }
 function applyHid(on, silent) {
   on = !!on; const prev = S.hid;
