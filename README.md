@@ -69,9 +69,13 @@ Matches APK 1.3.0. Local/wired mode uses plain `http://<gateway-IP>:8765/` (WebS
 Key mapper (pencil icon in the toolbar, Gaming profile), ICE-type badge, low-latency toggle (lightning icon), local/offline mode and Root panel — see `PROTOCOL.md` §6. Tests: `server/keymapper-e2e.js`, `server/ntfy-fallback-e2e.js`, `server/toolbar-hit-e2e.js`.
 
 
+## 1.5.1
+
+Reliability pass. Download link points at [APK 1.6.1](https://gofile.io/d/WWiJFSUJ). No behavior change in the site itself. The ntfy and signaling tests are now hermetic: `server/fake-ntfy.js` is a small ntfy-compatible server (publish, WebSocket, SSE, poll) that the tests use by default, so they no longer need internet access to ntfy.sh (`NTFY_REAL=1` uses the public server). New: `server/ntfy-transports-e2e.js` (WebSocket, then SSE when WebSocket is blocked, then HTTP poll). `ntfy-e2e.js` opens the site with `?local=0` (a localhost page otherwise picks the own-server signaling since 1.2.1); `test.js` uses a random free port.
+
 ## 1.5.0
 
-Lower latency. Auto codec prefers hardware H.264 on ChromeOS and needs a power-efficient decoder for AV1/H.265/VP9; Auto stays at 1080p60 on Chromebooks and browsers without hardware 1440p decode. Pointer moves go out immediately (at most every ~4 ms) instead of waiting for the next 8 ms tick. Low-latency mode also asks the phone for `touchSmooth:'off'`. The receive-buffer hints (`jitterBufferTarget`/`playoutDelayHint` 0) are re-applied after the first frames, the inbound audio track is switched off while sound is off, the inbound video track gets `contentHint='motion'`, and the stats badge shows the receive buffer (`buf N ms`). With APK 1.6.0 ([download](https://gofile.io/d/wT7XKK5l)) it also shows the phone-side latency from `stats.lat` (`phone N ms (cap · enc)`), in the overlay and in the diagnostics panel.
+Lower latency. Auto codec prefers hardware H.264 on ChromeOS and needs a power-efficient decoder for AV1/H.265/VP9; Auto stays at 1080p60 on Chromebooks and browsers without hardware 1440p decode. Pointer moves go out immediately (at most every ~4 ms) instead of waiting for the next 8 ms tick. Low-latency mode also asks the phone for `touchSmooth:'off'`. The receive-buffer hints (`jitterBufferTarget`/`playoutDelayHint` 0) are re-applied after the first frames, the inbound audio track is switched off while sound is off, the inbound video track gets `contentHint='motion'`, and the stats badge shows the receive buffer (`buf N ms`). With APK 1.6.0 and newer ([download 1.6.1](https://gofile.io/d/WWiJFSUJ)) it also shows the phone-side latency from `stats.lat` (`phone N ms (cap · enc)`), in the overlay and in the diagnostics panel.
 
 ## 1.4.3
 
