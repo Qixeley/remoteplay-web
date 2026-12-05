@@ -68,7 +68,8 @@ const MIME = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css', 
   });
   await br.close();
   server.close();
-  const ok = !result.covers && !result.overBar && result.phoneY <= 0.02 && (result.hitId === 'video' || result.hitId === 'surf' || result.hitId === 'vlayer');
+  // 1.4.0: the bar floats over a full-area picture and is pointer-transparent outside its icons
+  const ok = result.surfTop === 0 && !result.overBar && result.phoneY <= 0.02 && (result.hitId === 'video' || result.hitId === 'surf' || result.hitId === 'vlayer');
   console.log(ok ? 'toolbar-hit OK' : 'toolbar-hit FAIL', JSON.stringify(result));
   if (!ok) process.exit(1);
 })().catch(e => { console.error('FAIL', e.stack || e.message); process.exit(1); });

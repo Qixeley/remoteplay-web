@@ -81,10 +81,10 @@ const near = (a, b, eps = 0.03) => Math.abs(a - b) <= eps;
   await wait(200);
   const ovok = await page.evaluate(() => {
     __rp.S.rot = 90; __rp.applyRotation();
-    const jump = document.querySelector('.gb[data-id="jump"]');
+    const jump = [...document.querySelectorAll('#vlayer .gb')].find(e => /^Jump/.test(e.textContent));
     const box = document.getElementById('surf').getBoundingClientRect();
     const br = jump.getBoundingClientRect();
-    const vis = __rp.phoneToVis(0.88, 0.78);
+    const jc = __rp.layout.controls.find(c => c.label === 'Jump') || { x: 0.88, y: 0.78 }; const vis = __rp.phoneToVis(jc.x, jc.y);
     const cx = (br.x + br.width / 2 - box.x) / box.width;
     const cy = (br.y + br.height / 2 - box.y) / box.height;
     return { vis, cx, cy, ok: Math.abs(cx - vis.x) < 0.04 && Math.abs(cy - vis.y) < 0.04 };
@@ -95,10 +95,10 @@ const near = (a, b, eps = 0.03) => Math.abs(a - b) <= eps;
   // R shortcut in desktop profile cycles; hello rot still doesn't
   await page.select('#bProfile', 'desktop');
   await page.evaluate(() => { __rp.S.rot = 0; __rp.applyRotation(); __rp.S.profile = 'desktop'; });
-  await page.keyboard.press('r');
+  await page.keyboard.down('Alt'); await page.keyboard.press('KeyR'); await page.keyboard.up('Alt');
   const afterR = await page.evaluate(() => __rp.S.rot);
-  if (afterR !== 90) throw new Error('R shortcut should cycle to 90, got ' + afterR);
-  console.log('R shortcut cycles 0→90 OK');
+  if (afterR !== 90) throw new Error('Alt+R shortcut should cycle to 90, got ' + afterR);
+  console.log('Alt+R shortcut cycles 0→90 OK');
 
   // Precise mapping via visToPhone (independent of hit-testing)
   const unit = await page.evaluate(() => {
@@ -127,7 +127,7 @@ const near = (a, b, eps = 0.03) => Math.abs(a - b) <= eps;
   await page.evaluate(() => { sent.length = 0; __rp.S.rot = 0; __rp.applyRotation(); __rp.S.blackout = false; });
   const b1 = await page.evaluate(() => { sent.length = 0; __rp.toggleBlackout(); return sent.slice(); });
   if (!b1.some(m => m.t === 'blackout' && m.on === true)) throw new Error('toggle did not send blackout on:true ' + JSON.stringify(b1));
-  await page.keyboard.press('b');
+  await page.keyboard.down('Alt'); await page.keyboard.press('KeyB'); await page.keyboard.up('Alt');
   const b2 = await page.evaluate(() => sent.filter(m => m.t === 'blackout'));
   if (!b2.some(m => m.on === false)) throw new Error('B shortcut did not send on:false ' + JSON.stringify(b2));
   await page.evaluate(() => { __rp.onPhoneMsg ? null : 0; });
