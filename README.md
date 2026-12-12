@@ -69,6 +69,10 @@ Matches APK 1.3.0. Local/wired mode uses plain `http://<gateway-IP>:8765/` (WebS
 Key mapper (pencil icon in the toolbar, Gaming profile), ICE-type badge, low-latency toggle (lightning icon), local/offline mode and Root panel — see `PROTOCOL.md` §6. Tests: `server/keymapper-e2e.js`, `server/ntfy-fallback-e2e.js`, `server/toolbar-hit-e2e.js`.
 
 
+## 1.6.0
+
+Works with [APK 1.7.0](https://gofile.io/d/1A51pEE5). New **Settings** panel: theme (dark / light / auto), accent colour or "Match phone", rebindable shortcuts, look and joystick sensitivity, joystick dead zone, control opacity and size, and auto-connect. Press `?` for a shortcut cheat sheet. **Quality → Manual** gives resolution, frame-rate and bitrate sliders. Every quality message carries the window shape (`vw`/`vh`) for the phone's "Match viewer screen". With APK 1.7.0 the site adds a **game launcher** (Apps), a **Heat** selector (cool / balanced / performance), phone temperature, heat step and power readouts, **bypass charging** in Root options, and a **Game profiles** panel (per-game quality, heat and key layout, stored on the phone). The toolbar has a screenshot button. Fix: editing a game profile no longer drops a stored bitrate the drop-down does not list. Tests: `server/qol-e2e.js` (new) plus the full suite.
+
 ## 1.5.2
 
 Works with [APK 1.6.3](https://gofile.io/d/ByISL3QN). When you leave Quality on Auto, the site tells the phone that this is Auto (`auto:true`) and not to save it as a per-game setting (`remember:false`). Low-latency mode is also not saved as a per-game setting. If the phone later applies a saved quality for a game, the quality controls update to match and a short toast appears. Desktop mode requests a size with the same shape as your screen, but at 1920 on the long side (so a Chromebook 1366×768 becomes 1920×1080, and DeX is not huge and cut off). Picture fit in Desktop mode defaults to Fit, so nothing is cropped. A DeX zoom control (Larger UI / Normal / Smaller UI, default Normal) is in the session menu and is sent as `scale` (`small`/`normal`/`large`; small means a bigger UI). APK 1.6.3+ uses it; older phones ignore it.

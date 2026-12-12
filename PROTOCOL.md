@@ -333,3 +333,155 @@ Site 1.5.0 reads `stats.lat` (when present and an object; older APKs omit it, an
   * Mouse coordinates (0..1) map onto `displayW × displayH`.
 
 Site 1.5.2 sends `auto:true` and `remember:false` as described in §10.4 / §11.2, handles `quality` replies with `applied` and `source`, defaults Desktop picture fit to Fit, requests a 1920-long-side desktop size, and sends `scale` from the DeX zoom control (Larger UI = `small` / Normal = `normal` / Smaller UI = `large`, default Normal, persisted). It does not send `dpi`. When the phone replies with `displayW`/`displayH`, the site uses those for mouse 0..1 mapping and picture aspect, and accepts a second verified reply.
+
+### APK 14c/14d. Match viewer screen (APK 1.6.6)
+
+* `quality` accepts `vw`,`vh` (the viewer window in CSS px). The phone uses them for its root option `match` (`{t:'root', id:'match', on}`), which reshapes the phone display to the viewer's aspect. Site 1.6.0 adds `vw`/`vh` to every `{t:'quality'}` and re-sends quality (debounced) when the window shape changes by 2% or more.
+
+## 15. Added in 1.7.0: thermal control, bypass charging, per-game profiles, manual quality, DeX key focus
+
+All of this is backward compatible. Messages travel on the `input` data channel, like `quality`/`root`. Every phone → web message carries both `t` and `type`. Unknown fields are ignored.
+
+### 15.1 Thermal control ("heat")
+
+* **Modes:**
+  * `cool`: steps down early.
+  * `balanced`: the default.
+  * `perf`: steps down only near the throttle point.
+* **Capability:** `hello.caps.heat = {modes:['cool','balanced','perf'], mode, steps: 4}`. `hello.caps.profiles = true`.
+* **Set / get:**
+  * web → phone: `{t:'heat', mode:'cool'|'balanced'|'perf'}`. Omit `mode` to only ask.
+  * phone → web: `{t:'heat', type:'heat', mode, step, ok, err?}`.
+  * The mode is persisted. It can also be changed in phone Settings → Thermal.
+* **Inputs**, sampled every stats tick (about 1 s):
+  * `PowerManager.getCurrentThermalStatus()` (0 none … 6 shutdown);
+  * `getThermalHeadroom(10)`, where 1.0 is the point at which the OS throttles (-1 if unsupported);
+  * battery temperature in °C.
+* **Step ladder.** Each step is applied on top of the site's or profile's target. The target itself is never changed, and `quality.applied` keeps reporting the target.
+
+  | step | effect |
+  |---|---|
+  | 0 | as requested |
+  | 1 | fps ≤ 60, bitrate × 0.8 |
+  | 2 | fps ≤ 60, bitrate × 0.6 |
+  | 3 | short side ≤ 720 px, fps ≤ 60, bitrate × 0.5 |
+  | 4 | short side ≤ 720 px, fps ≤ 30, bitrate × 0.35 |
+
+* **Thresholds.** The phone steps up one level when any "up" condition holds for 10 s, waiting at least 10 s between steps. It steps down one level when every "down" condition holds for 60 s (hysteresis).
+
+  | mode | up when any | down when all | normal max step |
+  |---|---|---|---|
+  | cool | headroom ≥ 0.70, temp ≥ 38 °C, status ≥ light (1) | headroom < 0.55, temp < 36 °C, status = none | 4 |
+  | balanced | headroom ≥ 0.85, temp ≥ 41 °C, status ≥ moderate (2) | headroom < 0.70, temp < 39 °C, status ≤ light | 4 |
+  | perf | headroom ≥ 0.95, temp ≥ 44 °C, status ≥ severe (3) | headroom < 0.80, temp < 42 °C, status ≤ moderate | 2 |
+
+  Emergency, in every mode: status ≥ critical (4) or temp ≥ 47 °C jumps straight to step 4.
+* **Push on every step change:** `{t:'heat', type:'heat', event:'step', from, step, reason, eff:{fps, kbps, res}}`. `reason` is something like `"headroom 0.88"`, `"temp 41.5"`, `"status moderate"` or `"cooled"`. The phone also logs `heat:` lines to the ICE/debug log.
+* **`stats.heat`:**
+
+  ```
+  {mode, step, maxStep, state, stateName, headroom, tempC, eff:{fps, kbps, res}, reason}
+  ```
+
+  * `state` is the PowerManager status (0..6).
+  * `stateName` is one of none, light, moderate, severe, critical, emergency, shutdown.
+  * `eff` is what the encoder really uses after the step.
+  * The old `stats.thermal` (the same number as `state`) and `stats.tempC` stay.
+* This replaces the 1.5.x "auto throttle to 30 fps". The old `autoThrottle` = off now maps to `perf`, which still steps down for emergencies.
+
+### 15.2 Root option `bypass`: bypass ("pass-through") charging
+
+* **Listing.** `hello.caps.rootOpts` gains `{id:'bypass', label:'Bypass charging while plugged in', on}`.
+* **Capability:** `hello.caps.bypass = {supported: true|false|null, method}`.
+  * `supported` is `null` until the option has been tried.
+  * `method` is the last method that worked, or `null`.
+* **Request:** web → phone `{t:'root', id:'bypass', on}`.
+* **Reply:** `{t:'root', type:'root', id:'bypass', on, ok, err?, method?, verified, currentMa?, plugged}`.
+* **Methods tried in order:**
+  1. `settings put system pass_through 1`. This is Samsung's "Pause USB Power Delivery" (Game Booster), used on S22 and later with One UI 5–8. It needs a ≥25 W PPS charger and battery ≥ 20%.
+  2. Writing 1 to `/sys/class/power_supply/battery/pass_through`, if that node exists.
+  3. Writing 0 to `/sys/class/power_supply/battery/hmt_ta_charge` (Samsung). The battery stops charging and the system runs from the charger.
+  4. Writing 0 to `/sys/class/power_supply/battery/charging_enabled` or `battery_charging_enabled` (Qualcomm or generic), if present.
+
+  `batt_slate_mode` and `input_suspend` are never used: they cut charger input completely, so the battery drains.
+* **Verification.** About 8 s after each method, the phone reads the battery current (`BatteryManager.BATTERY_PROPERTY_CURRENT_NOW`) and status.
+  * `verified:true` if the phone is plugged in and the battery current is under +100 mA, or the status is "not charging" or "full".
+  * If not verified, that method is undone and the next is tried.
+  * If none verifies, the reply is `ok:false, err` naming the reason, for example `"not plugged in"` or `"charger doesn't support pass-through (needs 25 W PPS)"`.
+  * If the phone is not plugged in, `ok:true, verified:false, plugged:false`: the option is armed and re-verified when power connects.
+* **Restore.** Everything the option changed is restored when it is turned off, when sharing stops, and when the battery drops to 15% or lower. The low-battery case sends `{t:'root', id:'bypass', on:false, ok:true, err:'battery low'}`.
+* **Stats:** `stats.power = {plugged, charging, currentMa, bypass}`. `bypass` is one of `"off"`, `"on"` (verified) or `"armed"`.
+
+### 15.3 Per-game profiles (single mechanism; the phone is the only source of truth)
+
+The site keeps no separate copy of profiles. Its key-mapper layout lives inside the phone's profile as `keymap`.
+
+* **Profile object** (stored per package, at most 64 profiles, newest kept):
+
+  ```
+  {pkg, label, game, updated /*epoch ms*/, auto /*bool, default true: apply on switch*/,
+   quality: {preset, res, fps, bitrate, maxKbps, mode, touchSmooth}   // any subset
+   perf?: bool, heat?: 'cool'|'balanced'|'perf',
+   keymap?: <opaque JSON from the site, ≤ 48 KB serialized; phone never interprets it>}
+  ```
+
+* **Messages** (web → phone, then the reply):
+  * `{t:'profiles', op:'list'}`
+    * Reply: `{t:'profiles', type:'profiles', op:'list', fg, items:[{pkg, label, game, updated, auto, hasKeymap, quality, perf?, heat?}]}`.
+    * The list omits keymap bodies.
+  * `{t:'profiles', op:'get', pkg}`
+    * Reply: `{…, op:'get', pkg, profile | null}`. The full profile includes `keymap`.
+  * `{t:'profiles', op:'set', pkg, profile:{…}, replace?:false}`
+    * The default is a merge: fields that are absent are untouched, and a field set to `null` deletes it.
+    * `replace:true` overwrites the whole profile.
+    * Reply: `{…, op:'set', pkg, ok, err?, profile}`.
+    * If `pkg` is the current foreground app and `auto` is on, the profile is applied at once.
+  * `{t:'profiles', op:'delete', pkg}`. `pkg:'*'` deletes all.
+    * Reply: `{…, op:'delete', pkg, ok}`.
+  * `{t:'profiles', op:'save', pkg?}`
+    * Snapshots the current target quality, perf and heat into the profile. `pkg` defaults to the foreground app.
+    * Reply: the same as `set`.
+* **Phone-initiated change** (phone Settings, Forget): `{t:'profiles', type:'profiles', op:'changed', pkg | '*'}`. The site re-lists.
+* **Auto-switch.** On every foreground change the phone sends `{t:'fg', type:'fg', pkg, label, game, profile:bool}` as in 1.5.0. Then:
+  * **The new app has a profile with `auto` on:** the phone sends `{t:'profile', type:'profile', event:'applied', pkg, label, profile /*full, incl. keymap*/, skipped:[…]}`. If the profile's quality was used, it also sends `{t:'quality', type:'quality', applied, source:'profile', profile:pkg, w, h, rot}`. The site loads `profile.keymap` into its key mapper.
+  * **Leaving a profiled app for one without a profile:** the phone restores the site's last base quality. It sends `{t:'profile', type:'profile', event:'cleared', pkg:<previous>}` and `{t:'quality', applied, source:'site', w, h, rot}`. The site restores its default layout.
+* **Site lock (fixes the 1.6.x override bug).** A `quality` message with `auto:true` (the site's Auto choice) or `mode:'lowlat'` sets a site lock.
+  * While the lock is on, profile `quality` is not applied on app switch. Perf, heat and keymap still apply, and `skipped:['quality']` is listed in the `applied` event.
+  * A later `quality` without `auto:true` and without `mode:'lowlat'` clears the lock.
+* **Remember rules** (unchanged from 1.6.2):
+  * A `quality` message without `remember:false` and without the site lock is still remembered as the foreground app's profile `quality`.
+  * Send `remember:false` when the change should not stick to the game.
+  * Profiles can also be written explicitly with `profiles set/save`.
+* **`quality` replies** carry `source:'site'|'profile'`. Heat steps never send `quality`: they are reported through `heat` events and `stats.heat.eff`.
+* **Root `perf` toggles** while a profiled app is in front update that profile's `perf`. The same holds for `heat` mode changes, but only when that profile already has a `heat` field.
+
+### 15.4 DeX key focus
+
+* uinput keys go to Android's top focused display. When the desktop display is ready, when HID turns on, and on desktop clicks (at most every 3 s), the phone moves focus to the desktop display. It uses `IWindowManager.moveDisplayToTopIfAllowed` / `moveDisplayToTop`, then `IActivityTaskManager.setFocusedRootTask` on the top task there, and verifies via `mTopFocusedDisplayId`.
+* If focus can't be verified, the uinput keyboard is re-created with port `remoteplay-kb` and associated with the desktop display's unique id (`addUniqueIdAssociation[ByPort]`). The association is removed when leaving desktop mode.
+* The mouse stays on root inject to the desktop display. Each step is logged as `hid: dex focus …`.
+* No protocol change.
+
+### 15.5 Manual quality
+
+* `{t:'quality', bitrate /*bps or kbps; values ≥ 100000 are bps*/, fps /*15..120*/, res /*0 native | 480 | 720 | 1080 | 1440 | short side px*/, maxKbps, preset, mode, touchSmooth}` is accepted as before (§10.4). Explicit fields override the preset.
+* **Phone Settings → Stream** now exposes the same items, so they can be set without the site:
+  * Preset;
+  * Resolution: Native, 1440, 1080, 720, 540;
+  * FPS: 30, 60, 90, 120;
+  * Bitrate: 1–40 Mbps;
+  * Touch smoothing: off, low or normal;
+  * Thermal mode.
+* The values set in phone Settings are the defaults for the next session. The site's `quality` messages still win during a session.
+
+## Site 1.6.0 behavior (APK 1.7.0 contract above)
+
+* **Settings panel** (toolbar gear / home screen), saved in `localStorage` key `rp.prefs`; defaults equal the 1.5.x behavior: theme (dark / light / auto), accent colour (six presets, or "Match phone" from `hello.caps.accent`), rebindable site shortcuts (Rotate, Blackout, Pop out, Sound, Mouse look; default Alt+R/B/P/M/`; conflicts are refused, `/` is reserved for help, Esc cancels, "Reset shortcuts"), look sensitivity, joystick dead zone and sensitivity, control opacity and size, auto-connect (reconnects the most recently used phone on load, off by default).
+* **Cheat sheet:** `?` on the home screen or Alt+/ in a session lists the current shortcuts.
+* **Quality:** `Manual` entry in the quality picker shows resolution / fps / bitrate sliders, sent as `res`, `fps` and `bitrate` (bps) without a preset (§15.5). Every `quality` carries `vw`/`vh`.
+* **Game launcher:** shown only when `hello.caps.apps` and `caps.launch` are true. Sends `{t:'apps', icons:true}`, concatenates pages until `done`, highlights the app from `fg`, search box, tap sends `{t:'launch', pkg}`; a failed launch toasts `err`.
+* **Heat (§15.1):** a Heat selector appears only with `caps.heat`; it sends `{t:'heat', mode}` and follows `heat` replies. A `heat` step event toasts. The badge shows phone temperature and heat step; the overlay shows power (`stats.power`: plugged in, bypass, mA) and the heat state with the effective fps / bitrate / resolution (`stats.heat.eff`).
+* **Bypass charging (§15.2):** shown in Root options when listed in `caps.rootOpts`; sends `{t:'root', id:'bypass', on}`; an armed-but-unplugged reply explains itself.
+* **Game profiles (§15.3):** the "Game profiles" panel appears only with `caps.profiles`. It lists (`op:list`), toggles Auto (merge `set` with only `auto`), edits quality and heat (`null` deletes a field), saves the current game (`op:save`), deletes with a confirm click, and re-lists on `op:changed`. The site keeps no copy: its key-mapper layout is stored as `keymap` inside the phone's profile ("Save the current key layout" / "Remove key layout"). On `{t:'profile', event:'applied'}` the site loads `profile.keymap`; on `event:'cleared'` it restores its previous layout. Editing a profile keeps a stored value (for example 8 Mbps) that the drop-down does not list.
+* **Screenshot:** the toolbar button saves the current frame as a PNG.
+* **Unchanged:** Auto sends `auto:true` + `remember:false`; low latency sends `remember:false`; APK 1.7.0 §15.3 treats those as the site lock.
