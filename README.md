@@ -69,6 +69,10 @@ Matches APK 1.3.0. Local/wired mode uses plain `http://<gateway-IP>:8765/` (WebS
 Key mapper (pencil icon in the toolbar, Gaming profile), ICE-type badge, low-latency toggle (lightning icon), local/offline mode and Root panel — see `PROTOCOL.md` §6. Tests: `server/keymapper-e2e.js`, `server/ntfy-fallback-e2e.js`, `server/toolbar-hit-e2e.js`.
 
 
+## 1.6.1
+
+The download button now points to [APK 1.7.1](https://gofile.io/d/Fny8faNf) (stability fixes, same protocol). No other changes.
+
 ## 1.6.0
 
 Works with [APK 1.7.0](https://gofile.io/d/1A51pEE5). New **Settings** panel: theme (dark / light / auto), accent colour or "Match phone", rebindable shortcuts, look and joystick sensitivity, joystick dead zone, control opacity and size, and auto-connect. Press `?` for a shortcut cheat sheet. **Quality → Manual** gives resolution, frame-rate and bitrate sliders. Every quality message carries the window shape (`vw`/`vh`) for the phone's "Match viewer screen". With APK 1.7.0 the site adds a **game launcher** (Apps), a **Heat** selector (cool / balanced / performance), phone temperature, heat step and power readouts, **bypass charging** in Root options, and a **Game profiles** panel (per-game quality, heat and key layout, stored on the phone). The toolbar has a screenshot button. Fix: editing a game profile no longer drops a stored bitrate the drop-down does not list. Tests: `server/qol-e2e.js` (new) plus the full suite.

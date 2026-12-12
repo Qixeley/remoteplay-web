@@ -1,8 +1,8 @@
 'use strict';
 /* RemotePlay web client. See ../PROTOCOL.md for the wire contract. */
 /* ---- Release constants (edit here) ---- */
-const APP_VERSION = '1.6.0';
-const APK_URL = 'https://gofile.io/d/1A51pEE5'; // APK 1.7.0
+const APP_VERSION = '1.6.1';
+const APK_URL = 'https://gofile.io/d/Fny8faNf'; // APK 1.7.1
 const WAIT_PHONE_MS = 60000, WAIT_APPROVE_MS = 35000, WAIT_MEDIA_MS = 25000;
 const $ = id => document.getElementById(id);
 const dbg = (...a) => { if (/[?&]debug\b/.test(location.search)) console.log('[RemotePlay]', ...a); };
