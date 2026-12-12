@@ -1,8 +1,8 @@
 'use strict';
 /* RemotePlay web client. See ../PROTOCOL.md for the wire contract. */
 /* ---- Release constants (edit here) ---- */
-const APP_VERSION = '1.5.2';
-const APK_URL = 'https://gofile.io/d/ByISL3QN'; // APK 1.6.3
+const APP_VERSION = '1.6.0';
+const APK_URL = 'https://gofile.io/d/1A51pEE5'; // APK 1.7.0
 const WAIT_PHONE_MS = 60000, WAIT_APPROVE_MS = 35000, WAIT_MEDIA_MS = 25000;
 const $ = id => document.getElementById(id);
 const dbg = (...a) => { if (/[?&]debug\b/.test(location.search)) console.log('[RemotePlay]', ...a); };
@@ -47,6 +47,29 @@ if (params.get('ws')) { settings.ws = params.get('ws'); settings.sig = 'own'; }
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const rnd = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, '0')).join('');
 const randCode = () => String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+
+/* ---- 1.6.0 preferences (Settings panel), persisted as rp.prefs. Defaults = the 1.5.x behavior. ---- */
+const PREF_KEYS = { rotate: 'KeyR', blackout: 'KeyB', pip: 'KeyP', mute: 'KeyM', lock: 'Backquote' };
+const PREF_DEFAULTS = { theme: 'dark', accent: '', keys: PREF_KEYS, lookSens: 1, joyDead: 0.15, joySens: 1, ctlOpacity: 1, ctlSize: 1, autoConnect: false };
+const ACCENTS = ['#4d8dff', '#3fcf8e', '#ff8a3d', '#e05bd8', '#f2c94c', '#ef5b5b'];
+const BINDABLE = /^(Key[A-Z]|Digit[0-9]|Backquote|Minus|Equal|BracketLeft|BracketRight|Semicolon|Quote|Comma|Period|Backslash)$/; // Slash is the help key
+function loadPrefs() {
+  const p = store.get('prefs', {}) || {}, d = PREF_DEFAULTS;
+  const num = (v, def, a, b) => (v === null || v === '' || typeof v === 'boolean' || !Number.isFinite(+v)) ? def : clamp(+v, a, b);
+  const keys = Object.assign({}, d.keys);
+  if (p.keys && typeof p.keys === 'object') for (const k of Object.keys(keys)) if (typeof p.keys[k] === 'string' && BINDABLE.test(p.keys[k])) keys[k] = p.keys[k];
+  const vals = Object.values(keys); if (new Set(vals).size !== vals.length) Object.assign(keys, d.keys); // a stored duplicate falls back to the defaults
+  return {
+    theme: ['dark', 'light', 'auto'].includes(p.theme) ? p.theme : d.theme,
+    accent: p.accent === 'phone' || /^#[0-9a-f]{6}$/i.test(p.accent || '') ? p.accent : '',
+    keys, lookSens: num(p.lookSens, 1, 0.2, 4), joyDead: num(p.joyDead, 0.15, 0, 0.5), joySens: num(p.joySens, 1, 0.5, 2),
+    ctlOpacity: num(p.ctlOpacity, 1, 0.2, 1), ctlSize: num(p.ctlSize, 1, 0.6, 1.6), autoConnect: p.autoConnect === true,
+  };
+}
+const prefs = loadPrefs();
+const PUNCT = { Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Backslash: '\\', Slash: '/' };
+const scLabel = code => PUNCT[code] || String(code || '').replace(/^Key|^Digit/, '') || '?';
+function savePrefs() { store.set('prefs', prefs); }
 
 /** Stable 16-hex browser id, persisted so the phone can "Allow & remember" this browser. */
 function browserId() {
@@ -294,7 +317,7 @@ function applyRotation() {
   surf.style.top = ((sh - boxH) / 2) + 'px';
   surf.style.margin = '0';
   const btn = $('bRot');
-  if (btn) { const rv = $('rotVal'); if (rv) rv.textContent = rot + '°'; btn.title = 'Rotate view (' + shortcutHint() + 'R) — ' + rot + '° clockwise (orientation ' + (S.orient || 'auto') + ' + manual). Does not change the stream.'; }
+  if (btn) { const rv = $('rotVal'); if (rv) rv.textContent = rot + '°'; btn.title = 'Rotate view (' + shortcutHint() + scLabel(prefs.keys.rotate) + ') — ' + rot + '° clockwise (orientation ' + (S.orient || 'auto') + ' + manual). Does not change the stream.'; }
   rectCache = null;
   positionLayer();
   if (S.pipWin && !S.pipWin.closed) sizePipWindow();
@@ -378,7 +401,7 @@ function setRootCaps(caps) {
     refresh: 'Refresh capture', perf: 'Performance governor (disable thermal throttle)',
     injectinput: 'Root input injection (lower latency)', uinputpad: 'Virtual gamepad',
     nodoze: 'Keep the phone awake', stayon: 'Keep the screen on',
-    dex: 'Desktop mode (DeX)',
+    dex: 'Desktop mode (DeX)', match: 'Match viewer screen', bypass: 'Bypass charging (power the phone directly)',
   };
   S.rootOpts = caps && caps.root && Array.isArray(caps.rootOpts) ? caps.rootOpts.filter(o => o && o.id).map(o => ({ id: String(o.id), label: String(o.label || ROOT_LABELS[o.id] || o.id), on: !!o.on })) : [];
 
@@ -398,7 +421,7 @@ function rootSet(id, on, fromBlackout) {
   const o = S.rootOpts.find(x => x.id === id); if (!o) return;
   o.pending = true; renderRoot();
   const slow = isHidRoot(o);
-  ackedSend('root:' + id, { t: 'root', id, on: !!on }, { ms: slow ? 12000 : 1500, tries: slow ? 1 : 2, onFail: () => {
+  ackedSend('root:' + id, Object.assign({ t: 'root', id, on: !!on }, id === 'match' ? viewerSize() : {}), { ms: slow ? 12000 : 1500, tries: slow ? 1 : 2, onFail: () => {
     if (!o.pending) return; o.pending = false; renderRoot();
     if (id === 'screenoff') { sendInput({ t: 'blackout', on: !!on }); setBlackoutUi(!!on); } else toast('No reply from the phone for "' + o.label + '"' + (slow ? '' : ' (tried twice)'), 4000);
   } });
@@ -411,7 +434,10 @@ function onRootReply(m) {
   if (m.ok === false) {
     toast('Root: ' + (o.label) + ' failed' + (m.err ? ' — ' + m.err : ''), 4000);
     if (m.id === 'screenoff') { sendInput({ t: 'blackout', on: !!m.on }); setBlackoutUi(!!m.on); } // fallback to the normal blackout
-  } else { o.on = m.on != null ? !!m.on : o.on; if (m.id === 'screenoff') setBlackoutUi(o.on); }
+  } else {
+    o.on = m.on != null ? !!m.on : o.on; if (m.id === 'screenoff') setBlackoutUi(o.on);
+    if (m.id === 'bypass') toast(m.err ? 'Bypass charging off: ' + m.err : !o.on ? 'Bypass charging off' : m.verified ? 'Bypass charging on' + (m.method ? ' (' + m.method + ')' : '') : m.plugged === false ? 'Bypass charging armed: plug in the charger' : 'Bypass charging on (not verified yet)', 3500);
+  }
   renderRoot();
 }
 function setBlackoutUi(on) { S.blackout = !!on; const btn = $('bBlack'); btn.classList.toggle('on', S.blackout); btnIcon('bBlack', S.blackout ? 'blackout-off' : 'blackout-on'); }
@@ -423,11 +449,14 @@ const shortcutHint = () => pcMode() ? 'Ctrl+Alt+' : 'Alt+';
 function refreshShortcutTitles() {
   const a = shortcutHint();
   const set = (id, t) => { const el = $(id); if (el) el.title = t; };
-  set('bAudio', 'Phone sound (' + a + 'M)');
-  set('bLock', 'Pointer-lock camera (' + a + '`)');
-  set('bPip', 'Pop out picture-in-picture (' + a + 'P)');
-  set('bBlack', S.blackout ? 'Phone screen is blacked out — click or press ' + a + 'B to restore' : 'Blackout phone screen (' + a + 'B)');
-  document.querySelectorAll('kbd[data-k]').forEach(k => { k.textContent = a + k.dataset.k; });
+  const k = act => a + scLabel(prefs.keys[act]);
+  set('bAudio', 'Phone sound (' + k('mute') + ')');
+  set('bLock', 'Pointer-lock camera (' + k('lock') + ')');
+  set('bPip', 'Pop out picture-in-picture (' + k('pip') + ')');
+  set('bBlack', S.blackout ? 'Phone screen is blacked out — click or press ' + k('blackout') + ' to restore' : 'Blackout phone screen (' + k('blackout') + ')');
+  set('bRot', 'Rotate view (' + k('rotate') + ')');
+  const KBD_ACT = { R: 'rotate', P: 'pip', B: 'blackout', M: 'mute', '`': 'lock' };
+  document.querySelectorAll('kbd[data-k]').forEach(el => { const act = KBD_ACT[el.dataset.k]; el.textContent = act ? k(act) : a + el.dataset.k; });
 }
 function showDesktopBtn() {
   const b = $('bDesk');
@@ -1172,16 +1201,27 @@ function onPhoneMsgInner(m) {
     setRootCaps(m.caps);
     setDesktopCaps(m.caps);
     setHidCaps(m.caps);
+    setQolCaps(m.caps, m);
   } else if (m.t === 'input' || m.t === 'hid') {
     onInputReply(m);
   } else if (m.t === 'apps' || m.t === 'launch' || m.t === 'fg' || m.t === 'orientation') {
-    if (m.t === 'fg') { S.fg = m.pkg || null; S.fgLabel = m.label || null; } // launcher / per-app UI is not built yet; the messages are accepted and ignored
+    if (m.t === 'fg') { S.fg = m.pkg || null; S.fgLabel = m.label || null; S.profFg = S.fg; if (!$('appsPanel').hidden) renderApps(); if (!$('profPanel').hidden) renderProfiles(); }
+    else if (m.t === 'apps') onAppsMsg(m);
+    else if (m.t === 'launch') onLaunchReply(m);
+  } else if (m.t === 'heat') {
+    onHeatReply(m);
+  } else if (m.t === 'profiles') {
+    onProfilesMsg(m);
+  } else if (m.t === 'profile') {
+    onProfileEvent(m);
   } else if (m.t === 'quality') {
     applyQualityReply(m);
   } else if (m.t === 'touchreset') {
     updateTouchChip(m.touch); toast(m.ok === false ? 'Touch reset failed' + (m.touch === 'dead' ? ': enable the accessibility service' : '') : 'Touch reset', 3000);
   } else if (m.t === 'stats') {
     Object.assign(S.phone, m);
+    if (m.heat && typeof m.heat === 'object') { if (m.heat.mode != null && S.heatModes.length) syncHeatUi(String(m.heat.mode)); }
+    updatePowerHeat(m);
     applyPhoneSize(m);
     updateStatsBadge();
     const temp = m.tempC != null ? +m.tempC : (m.temp != null ? +m.temp : null);
@@ -1282,6 +1322,10 @@ function updateStatsBadge() {
   const ol = $('oPhoneLat'); if (ol) ol.textContent = pl && pl.total != null ? f1(pl.total) + ' ms' : '–';
   if (codec) parts.push(String(codec).replace('video/', '') + (ph.enc ? ' (' + ph.enc + ')' : ''));
   if (dropped) parts.push(dropped + ' dropped');
+  const hz = ph.heat && typeof ph.heat === 'object' ? ph.heat : null;
+  const tc = hz && hz.tempC != null ? +hz.tempC : ph.tempC != null ? +ph.tempC : (ph.temp != null ? +ph.temp : NaN); // APK battery temperature, when reported
+  if (Number.isFinite(tc) && tc > 0) parts.push(Math.round(tc) + '°C' + (hz && +hz.step > 0 ? ' heat ' + hz.step : ''));
+  if (ph.power && ph.power.bypass === 'on') parts.push('bypass');
   const pb = $('perfBadge'); if (pb) pb.textContent = parts.join(' · ') || '–';
 }
 async function pollStats() {
@@ -1414,6 +1458,7 @@ function teardown(keepUi) {
   S.mode = null; onPhoneMsg.warned = false; S.audioAvailable = true; hideSoundPrompt(); hideAudioNote(); video.muted = true;
   $('vlayer').hidden = true; S.edit = false; S.rot = 0; S.vw = 0; S.vh = 0; S.phoneRot = null; S.blackout = false; closePip(true);
   clearTimeout(S.deskT); clearTimeout(S.deskResizeT); S.desktop = S.desktopWant = S.desktopPending = false; S.desktopCap = FORCE_DESKTOP; S.prevOrient = null; S.deskReq = null; S.displayW = S.displayH = 0; S.deskDpi = 0; S.mouseBtns.clear(); S.pendingMouse = S.pendingRel = null;
+  resetQolCaps();
   const ed = $('bEdit'); if (ed) ed.hidden = false;
   refreshDesktopUi(); syncKeyboardLock();
   applyRotation(); setBlackout(false, { fromPhone: true }); { const b = $('bHid'); if (b) b.classList.remove('on'); }
@@ -1482,20 +1527,24 @@ function qualityMessage(o) {
   else if (sel === '1080') { res = 1080; preset = 'hd'; fps = 60; }
   else if (sel === '1440') { res = 1440; preset = 'qhd'; fps = 60; }
   else if (sel === 'native') { res = 0; preset = 'max'; fps = 60; }
+  else if (sel === 'manual') { const q = o.mq || {}; res = Number.isFinite(+q.res) ? +q.res : 1080; preset = undefined; fps = +q.fps || 60; } // §15.5: explicit fields only
   else { res = 1080; preset = 'smooth120'; fps = 120; } // smooth120
-  if (userFps) fps = userFps;
+  if (userFps && sel !== 'manual') fps = userFps;
   // APK 1.4.2+ (PROTOCOL 10.4): preset hd|qhd|smooth120|max + width (short side, 0 = native) + fps + maxKbps + mode. Without a user cap the
   // phone's ceiling follows the link (USB 50 / LAN 30 / hotspot 20 / internet 15 Mbps), so no bitrate is sent in Auto.
   const m = { t: 'quality', preset, fps, res, width: res, mode: o.lowLat ? 'lowlat' : 'smooth', latency: o.lowLat ? 'low' : 'smooth', wired: !!o.wired };
   if (o.mbps > 0) { m.maxKbps = Math.round(o.mbps * 1000); m.bitrate = m.maxKbps * 1000; }
+  if (sel === 'manual' && o.mq && +o.mq.mbps > 0) { m.maxKbps = Math.round(+o.mq.mbps * 1000); m.bitrate = m.maxKbps * 1000; } // bps (≥100000 = bps on the phone)
   if (o.lowLat) m.touchSmooth = 'off'; // low latency: the phone plays touch back immediately (no resampling delay); see PROTOCOL.md 10.4
+  if (o.vw > 0 && o.vh > 0) { m.vw = Math.round(o.vw); m.vh = Math.round(o.vh); } // APK 1.6.6 §14d: viewer window shape (CSS px) for Match viewer screen
   if (sel === 'auto') m.auto = true; // APK 1.6.2+: do not let a saved per-game profile override Auto
   if (sel === 'auto' || o.lowLat) m.remember = false; // do not save Auto / low-latency as a per-game profile
   return m;
 }
 function sendQuality() {
   if (S.mode !== 'rtc') return;
-  const qm = qualityMessage({ sel: $('bQuality').value, fps: +$('bFps').value, fpsUser: S.fpsUser, mbps: +$('bBitrate').value, wired: isWired(), res: +$('bRes').value, preset: $('bPreset').value, lowLat: S.lowLat || (PROFILES[S.profile] || {}).lowDelay, weak: !!S.weakDecode });
+  const qm = qualityMessage({ sel: $('bQuality').value, fps: +$('bFps').value, fpsUser: S.fpsUser, mbps: +$('bBitrate').value, wired: isWired(), res: +$('bRes').value, preset: $('bPreset').value, lowLat: S.lowLat || (PROFILES[S.profile] || {}).lowDelay, weak: !!S.weakDecode, mq: manualQ, ...viewerSize() });
+  S.lastVq = qm.vw / qm.vh;
   // Leaving low latency: put the phone's touch smoothing back, but only if this browser turned it off (never override the phone's own setting).
   if (qm.touchSmooth === 'off') store.set('touchOff', true); else if (store.get('touchOff', false)) { if (!(S.phone && S.phone.lat)) qm.touchSmooth = 'normal'; store.set('touchOff', false); } // APK 1.6+ (reports stats.lat) already defaults to off: nothing to restore
   sendInput(qm);
@@ -1810,7 +1859,7 @@ function lookEnd(c) { const s = RS(c); if (s.on) { touch('up', s.ix != null ? s.
 function lookMove(dx, dy) {
   const c = lookCtrl(); if (!c || S.edit || ptrOf('look', c)) return; const s = RS(c); // a finger owns the camera: mouse-look / pad stay out
   if (!s.on) { if (performance.now() < (s.hold || 0)) return; lookStart(c); }
-  const r = contentRect(), k = c.sens || 1.4;
+  const r = contentRect(), k = (c.sens || 1.4) * (prefs.lookSens || 1); // per-camera sensitivity × Settings → Mouse-look sensitivity
   const dvx = dx * k / (r.width || 1), dvy = dy * k / (r.height || 1);
   let px, py;
   switch (effectiveRot()) {
@@ -1877,7 +1926,18 @@ function inSiteField(el) {
 }
 // Site shortcuts are Alt+key only (ChromeOS does not reserve Alt+R/P/M/B/`; Shift+Alt+M and Search+Alt+M are OS-level, which we don't use).
 // In Desktop mode they become Ctrl+Alt+key so Alt+letter reaches the desktop.
-const SITE_SHORTCUTS = { KeyR: cycleRot, KeyB: toggleBlackout, KeyP: togglePip, KeyM: toggleAudio, Backquote: toggleLock };
+// 1.6.0: the keys are rebindable in Settings (prefs.keys); SITE_SHORTCUTS keeps the code -> action shape.
+const SHORTCUT_ACTIONS = {
+  rotate: { label: 'Rotate view', fn: () => cycleRot() }, blackout: { label: 'Blackout phone screen', fn: () => toggleBlackout() },
+  pip: { label: 'Picture-in-picture', fn: () => togglePip() }, mute: { label: 'Phone sound', fn: () => toggleAudio() }, lock: { label: 'Mouse look', fn: () => toggleLock() },
+};
+const SITE_SHORTCUTS = {};
+function rebuildShortcuts() {
+  for (const k of Object.keys(SITE_SHORTCUTS)) delete SITE_SHORTCUTS[k];
+  for (const [a, code] of Object.entries(prefs.keys)) if (SHORTCUT_ACTIONS[a]) SITE_SHORTCUTS[code] = SHORTCUT_ACTIONS[a].fn;
+}
+rebuildShortcuts();
+
 const shortcutMod = e => pcMode() ? (e.altKey && e.ctrlKey && !e.metaKey && !e.shiftKey) : (e.altKey && !e.ctrlKey && !e.metaKey);
 const isSiteShortcut = e => shortcutMod(e) && !!SITE_SHORTCUTS[e.code];
 function sendKey(a, e) {
@@ -1889,7 +1949,7 @@ function sendKey(a, e) {
   if (a === 'down') S.pressed.add(e.code); else S.pressed.delete(e.code);
 }
 window.addEventListener('keydown', e => {
-  if (inSiteField(e.target) || $('dlg').open) return;
+  if (inSiteField(e.target) || $('dlg').open || ($('prefs') && $('prefs').open) || ($('help') && $('help').open)) return;
   if (S.assign) { // "press a key" for a tap button
     e.preventDefault(); const c = S.assign; S.assign = null;
     if (e.code !== 'Escape') { if (!c.label || c.label === keyLabel(c.code)) c.label = keyLabel(e.code); c.code = e.code; saveMaps(); renderLayout(); }
@@ -1902,7 +1962,8 @@ window.addEventListener('keydown', e => {
   }
   if (S.edit && S.sel && (e.key === 'Delete' || e.key === 'Backspace') && !e.altKey) { e.preventDefault(); return delSel(); }
   if (['F5', 'F11', 'F12'].includes(e.key) || (e.ctrlKey && e.shiftKey && /^[IJC]$/i.test(e.key))) return;
-  if (!S.mode) return;
+  if (!S.mode) { if (e.key === '?' && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); toggleHelp(); } return; }
+  if (shortcutMod(e) && e.code === 'Slash') { e.preventDefault(); if (!e.repeat) toggleHelp(); return; }
   if (isSiteShortcut(e)) { e.preventDefault(); if (!e.repeat) SITE_SHORTCUTS[e.code](); return; }
   if (S.edit) return;
   if (e.key === 'Escape' && !(pcMode() && isFs())) return; // browser exits pointer lock / fullscreen (Keyboard Lock captures Esc in fullscreen Desktop mode)
@@ -1950,7 +2011,13 @@ function joyRadii(c, vw, vh) {
   const rH = clamp(Number.isFinite(+c.r) ? +c.r : 0.11, 0.03, 0.4);
   return { rx: rH * (vh || 1) / (vw || 1), ry: rH };
 }
-function joyVec(c) {
+function joyVec(c) { // Settings → Joystick sensitivity scales the deflection (capped at full)
+  const v = joyVecRaw(c), k = prefs.joySens || 1;
+  if (k === 1 || (!v.x && !v.y)) return v;
+  let x = v.x * k, y = v.y * k; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
+  return { x, y };
+}
+function joyVecRaw(c) {
   const s = RS(c); if (s.mouse) return s.mouse;
   if (s.pad && (s.pad.x || s.pad.y)) return s.pad;
   const w = c.wasd !== false, a = !!c.arrows, k = (k1, k2) => (w && heldKeys.has(k1)) || (a && heldKeys.has(k2));
@@ -2175,7 +2242,7 @@ new ResizeObserver(() => applyRotation()).observe($('stage')); video.addEventLis
 const pad = { buttons: new Array(17).fill(0), axes: [0, 0, 0, 0], last: '', vb: new Set(), vax: [0, 0, 0, 0], real: false };
 const PAD_DEAD = 0.15;
 const padToTouchOn = () => !!(layout && layout.padToTouch);
-function deadStick(x, y, dead = PAD_DEAD) {
+function deadStick(x, y, dead = (Number.isFinite(prefs.joyDead) ? prefs.joyDead : PAD_DEAD)) {
   x = +x || 0; y = +y || 0;
   const m = Math.hypot(x, y);
   if (m < dead) return { x: 0, y: 0 };
@@ -2315,7 +2382,7 @@ $('bProfile').onchange = e => applyProfile(e.target.value);
 function saveDevice(d) {
   const list = store.get('devices', []);
   const i = list.findIndex(x => deviceKey(x) === deviceKey(d));
-  const rec = Object.assign({ ts: Date.now(), profile: S.profile, rot: S.rot, orient: S.orient }, i >= 0 ? list[i] : {}, d, { rot: S.rot, orient: S.orient });
+  const rec = Object.assign({ ts: Date.now(), profile: S.profile, rot: S.rot, orient: S.orient }, i >= 0 ? list[i] : {}, d, { rot: S.rot, orient: S.orient, last: Date.now() });
   if (i >= 0) list[i] = rec; else list.unshift(rec); store.set('devices', list.slice(0, 12));
 }
 function renderDevices() {
@@ -2566,7 +2633,7 @@ if ($('diagCopy')) $('diagCopy').onclick = async () => {
   const q = $('bQuality'), m = $('bBitrate'); if (!q || !m) return;
   q.value = store.get('qsel', 'auto'); if (q.value !== store.get('qsel', 'auto')) q.value = 'auto';
   m.value = String(store.get('mbps', 0)); if (m.value !== String(store.get('mbps', 0))) m.value = '0';
-  q.onchange = () => { store.set('qsel', q.value); S.fpsUser = false; sendQuality(); };
+  q.onchange = () => { store.set('qsel', q.value); S.fpsUser = false; syncManualUi(); sendQuality(); };
   m.onchange = () => { store.set('mbps', +m.value); sendQuality(); };
   $('bFps').addEventListener('change', () => { S.fpsUser = true; });
 })();
@@ -2584,10 +2651,348 @@ function initRelease() {
   const v = $('ver'); if (v) v.textContent = 'v' + APP_VERSION;
   document.querySelectorAll('[data-apk]').forEach(a => { a.href = APK_URL; a.rel = 'noopener'; });
 }
+/* ---------------- 1.6.0: viewer size for quality (APK §14d) ---------------- */
+function viewerSize() { return { vw: Math.max(1, Math.round(window.innerWidth || screen.width || 1)), vh: Math.max(1, Math.round(window.innerHeight || screen.height || 1)) }; }
+window.addEventListener('resize', () => {
+  clearTimeout(S.vqT);
+  S.vqT = setTimeout(() => { if (S.mode !== 'rtc' || !S.lastVq) return; const v = viewerSize(); if (Math.abs(v.vw / v.vh - S.lastVq) >= 0.02) sendQuality(); }, 700); // phone re-applies at 0.02 aspect change
+});
+
+/* ---------------- 1.6.0: theme, accent, control look ---------------- */
+const mqLight = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
+function applyTheme() {
+  const root = document.documentElement;
+  root.dataset.theme = prefs.theme === 'auto' ? (mqLight && mqLight.matches ? 'light' : 'dark') : prefs.theme;
+  const ac = prefs.accent === 'phone' ? (S.phoneAccent || '') : prefs.accent;
+  if (ac) root.style.setProperty('--ac', ac); else root.style.removeProperty('--ac');
+  root.style.setProperty('--ctl-op', String(prefs.ctlOpacity)); root.style.setProperty('--ctl-scale', String(prefs.ctlSize));
+}
+if (mqLight && mqLight.addEventListener) mqLight.addEventListener('change', () => { if (prefs.theme === 'auto') applyTheme(); });
+
+/* ---------------- 1.6.0: Settings panel ---------------- */
+function setPref(k, v) {
+  if (!(k in PREF_DEFAULTS) || k === 'keys') return;
+  prefs[k] = v; savePrefs();
+  const fresh = loadPrefs(); prefs[k] = fresh[k]; // re-validate (range / enum)
+  applyTheme(); syncPrefsUi();
+}
+function setShortcut(act, code) {
+  if (!SHORTCUT_ACTIONS[act]) return { ok: false, err: 'Unknown action' };
+  if (!BINDABLE.test(code || '')) return { ok: false, err: 'Use a letter, digit or punctuation key' };
+  const other = Object.keys(prefs.keys).find(a => a !== act && prefs.keys[a] === code);
+  if (other) return { ok: false, err: scLabel(code) + ' is already used by ' + SHORTCUT_ACTIONS[other].label };
+  prefs.keys[act] = code; savePrefs(); rebuildShortcuts(); refreshShortcutTitles(); syncPrefsUi();
+  return { ok: true };
+}
+function resetShortcuts() { prefs.keys = Object.assign({}, PREF_KEYS); savePrefs(); rebuildShortcuts(); refreshShortcutTitles(); syncPrefsUi(); }
+function prefKeyMsg(t, err) { const m = $('pKeyMsg'); if (m) { m.textContent = t || ''; m.classList.toggle('err', !!err); } }
+const RANGES = [['pLookSens', 'lookSens', v => (+v).toFixed(1) + '×'], ['pJoyDead', 'joyDead', v => Math.round(v * 100) + '%'], ['pJoySens', 'joySens', v => (+v).toFixed(2) + '×'], ['pCtlOp', 'ctlOpacity', v => Math.round(v * 100) + '%'], ['pCtlSize', 'ctlSize', v => Math.round(v * 100) + '%']];
+function syncPrefsUi() {
+  if (!$('prefs')) return;
+  document.querySelectorAll('#pTheme button').forEach(b => b.classList.toggle('on', b.dataset.v === prefs.theme));
+  const sw = $('pAccent'); sw.innerHTML = '';
+  const add = (val, title, txt) => {
+    const b = document.createElement('button'); b.type = 'button'; b.title = title; b.setAttribute('aria-label', title); b.dataset.v = val;
+    if (txt) { b.className = 'txt'; b.textContent = txt; } else b.style.setProperty('--sw', val || ACCENTS[0]);
+    b.classList.toggle('on', prefs.accent === val); b.onclick = () => setPref('accent', val); sw.appendChild(b);
+  };
+  add('', 'Default blue'); ACCENTS.slice(1).forEach(c => add(c, 'Accent ' + c));
+  if (S.phoneAccent) add('phone', 'Match phone accent', 'Match phone');
+  const mod = shortcutHint(); $('pModHint').textContent = '(' + mod.replace(/\+$/, '') + ' + key)';
+  const box = $('pKeys');
+  if (!S.bindAct) {
+    box.innerHTML = '';
+    Object.entries(SHORTCUT_ACTIONS).forEach(([act, a]) => {
+      const l = document.createElement('span'); l.textContent = a.label;
+      const b = document.createElement('button'); b.type = 'button'; b.dataset.act = act; b.textContent = mod + scLabel(prefs.keys[act]);
+      b.onclick = () => { S.bindAct = act; b.classList.add('wait'); b.textContent = 'Press a key…'; prefKeyMsg('Press the new key (Esc cancels).'); };
+      box.append(l, b);
+    });
+  }
+  for (const [id, k, f] of RANGES) { const el = $(id); if (el) { el.value = prefs[k]; const o = $(id + 'V'); if (o) o.textContent = f(prefs[k]); } }
+  $('pAuto').checked = !!prefs.autoConnect;
+}
+function openPrefs() { S.bindAct = null; prefKeyMsg(''); syncPrefsUi(); if (!$('prefs').open) $('prefs').showModal(); }
+(function initPrefs() {
+  const dlg = $('prefs'); if (!dlg) return;
+  document.querySelectorAll('#pTheme button').forEach(b => { b.onclick = () => setPref('theme', b.dataset.v); });
+  for (const [id, k] of RANGES) { const el = $(id); if (el) el.oninput = () => setPref(k, +el.value); }
+  $('pAuto').onchange = () => setPref('autoConnect', $('pAuto').checked);
+  $('pKeysReset').onclick = () => { S.bindAct = null; resetShortcuts(); prefKeyMsg('Shortcuts reset to the defaults.'); };
+  $('pReset').onclick = () => { S.bindAct = null; Object.assign(prefs, JSON.parse(JSON.stringify(PREF_DEFAULTS))); savePrefs(); rebuildShortcuts(); refreshShortcutTitles(); applyTheme(); syncPrefsUi(); prefKeyMsg('All settings reset.'); };
+  $('pConn').onclick = () => { dlg.close(); $('btnSettings').click(); };
+  dlg.addEventListener('keydown', e => {
+    if (!S.bindAct) return;
+    e.preventDefault(); e.stopPropagation();
+    if (/^(Shift|Control|Alt|Meta|OS)(Left|Right)?$/.test(e.code)) return; // wait for the real key
+    const act = S.bindAct; S.bindAct = null;
+    if (e.code === 'Escape') { prefKeyMsg(''); syncPrefsUi(); return; }
+    const r = setShortcut(act, e.code);
+    if (r.ok) { prefKeyMsg(SHORTCUT_ACTIONS[act].label + ': ' + shortcutHint() + scLabel(e.code)); syncPrefsUi(); }
+    else { prefKeyMsg(r.err, true); syncPrefsUi(); }
+  }, true);
+  dlg.addEventListener('close', () => { S.bindAct = null; });
+  $('btnPrefs').onclick = openPrefs;
+  $('bPrefs').onclick = () => { setMenu(false); openPrefs(); };
+})();
+
+/* ---------------- 1.6.0: cheat sheet ---------------- */
+function toggleHelp() {
+  const d = $('help'); if (!d) return;
+  if (d.open) { d.close(); return; }
+  const mod = shortcutHint(), body = $('helpBody');
+  const rows = Object.entries(SHORTCUT_ACTIONS).map(([act, a]) => `<kbd>${esc(mod + scLabel(prefs.keys[act]))}</kbd><span>${esc(a.label)}</span>`).join('') + `<kbd>${esc(mod)}/</kbd><span>This sheet (or ? before connecting)</span>`;
+  body.innerHTML = `<div class="help-keys">${rows}</div><ul>
+    <li>While connected, plain keys go to the phone (or to your key mapping). Site shortcuts always need ${esc(mod.replace(/\+$/, ''))}.</li>
+    <li>In Desktop mode and with Real keyboard &amp; mouse, shortcuts use Ctrl+Alt so Alt reaches the phone.</li>
+    <li>Esc leaves mouse look and fullscreen. Change keys in Settings → Shortcuts.</li>
+    <li>Screenshot saves the current frame as a PNG. Pop out keeps the stream in a small window.</li>
+  </ul>`;
+  d.showModal();
+}
+const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+$('btnHelp').onclick = toggleHelp;
+$('bHelp').onclick = () => { setMenu(false); toggleHelp(); };
+$('bSnap').onclick = () => screenshot();
+
+/* ---------------- 1.6.0: auto-connect ---------------- */
+function autoConnectLast() {
+  const list = store.get('devices', []) || [];
+  if (!list.length) return false;
+  const d = list.slice().sort((a, b) => (b.last || b.ts || 0) - (a.last || a.ts || 0))[0];
+  if (!d || (d.kind === 'lan' ? !d.host : !/^\d{6}$/.test(d.code || ''))) return false;
+  setTimeout(() => {
+    if (S.mode) return;
+    S.profile = d.profile || 'desktop'; $('profileSel').value = S.profile; if (d.orient) setOrient(d.orient, true);
+    toast('Connecting to ' + (d.name || 'your phone') + '…');
+    d.kind === 'lan' ? startLan(d.host, d.port, d.fp) : startRtc(d.code);
+  }, 400);
+  return true;
+}
+
+/* ---------------- 1.6.0: phone capabilities (accent, launcher, heat) ---------------- */
+S.heatModes = []; S.apps = null;
+function setQolCaps(caps, m) {
+  caps = caps || {};
+  S.phoneAccent = /^#[0-9a-f]{6}$/i.test(caps.accent || '') ? caps.accent : null;
+  S.appsCap = !!(caps.apps && caps.launch);
+  $('bApps').hidden = !S.appsCap; if (!S.appsCap) $('appsPanel').hidden = true;
+  const hc = caps.heat && typeof caps.heat === 'object' && !Array.isArray(caps.heat) ? caps.heat : null; // APK 1.7.0 §15.1 {modes, mode, steps}
+  const HEAT_LABELS = { cool: 'Cool', balanced: 'Balanced', perf: 'Performance' };
+  S.heatModes = (hc && Array.isArray(hc.modes) ? hc.modes : []).filter(x => typeof x === 'string' && x).map(id => ({ id, label: HEAT_LABELS[id] || id[0].toUpperCase() + id.slice(1) }));
+  renderHeat(hc && hc.mode != null ? String(hc.mode) : (S.phone && S.phone.heat && S.phone.heat.mode != null ? String(S.phone.heat.mode) : null));
+  S.profCap = !!caps.profiles; $('bProfiles').hidden = !S.profCap; if (!S.profCap) $('profPanel').hidden = true;
+  applyTheme(); if ($('prefs').open) syncPrefsUi();
+}
+function resetQolCaps() {
+  S.appsCap = false; S.apps = null; S.appsDone = false; S.phoneAccent = null; S.heatModes = []; S.fg = null; S.fgLabel = null; S.profCap = false; S.profs = null; restoreGameKeymap(true);
+  { const bp = $('bProfiles'); if (bp) bp.hidden = true; const pp = $('profPanel'); if (pp) pp.hidden = true; const r1 = $('oPowerRow'); if (r1) r1.hidden = true; const r2 = $('oHeatRow'); if (r2) r2.hidden = true; }
+  const b = $('bApps'); if (b) b.hidden = true; const ap = $('appsPanel'); if (ap) ap.hidden = true;
+  renderHeat(null); applyTheme();
+}
+/* Heat mode: shown only when the phone lists modes (hello.caps.heatModes); see PROTOCOL.md. */
+function renderHeat(cur) {
+  const row = $('bHeatRow'), sel = $('bHeat'); if (!row || !sel) return;
+  row.hidden = !S.heatModes.length; sel.innerHTML = '';
+  S.heatModes.forEach(h => { const o = document.createElement('option'); o.value = h.id; o.textContent = h.label; sel.appendChild(o); });
+  if (cur != null) syncHeatUi(cur);
+}
+function syncHeatUi(mode) { const sel = $('bHeat'); if (sel && [...sel.options].some(o => o.value === mode)) sel.value = mode; S.heatMode = mode; }
+function setHeat(mode) { if (!S.heatModes.some(h => h.id === mode)) return; S.heatMode = mode; sendInput({ t: 'heat', mode }); }
+function onHeatReply(m) {
+  if (m.event === 'step') { // §15.1 push on every step change
+    const st = +m.step || 0, from = +m.from || 0;
+    if (st > from) toast('Phone is warm: stream reduced (heat step ' + st + ')', 3500);
+    else if (st === 0 && from > 0) toast('Phone cooled down: full quality again', 3000);
+    S.phone.heat = Object.assign({}, S.phone.heat || {}, { step: st, eff: m.eff, reason: m.reason }); updatePowerHeat(S.phone); updateStatsBadge();
+    return;
+  }
+  if (m.ok === false) toast('Heat mode: ' + (m.err || 'not changed'), 3000);
+  if (m.mode != null) syncHeatUi(String(m.mode));
+}
+/* §15.1 stats.heat and §15.2 stats.power in the overlay (rows hidden when the phone does not send them) */
+function updatePowerHeat(m) {
+  const pw = m && m.power && typeof m.power === 'object' ? m.power : null, hz = m && m.heat && typeof m.heat === 'object' ? m.heat : null;
+  const pr = $('oPowerRow'), hr = $('oHeatRow');
+  if (pr && pw) {
+    pr.hidden = false;
+    $('oPower').textContent = [pw.plugged ? 'plugged in' : 'on battery', pw.charging ? 'charging' : '', pw.bypass && pw.bypass !== 'off' ? 'bypass ' + pw.bypass : '', Number.isFinite(+pw.currentMa) && pw.currentMa !== null ? Math.round(+pw.currentMa) + ' mA' : ''].filter(Boolean).join(' · ');
+  }
+  if (hr && hz) {
+    hr.hidden = false;
+    const eff = hz.eff && typeof hz.eff === 'object' ? hz.eff : null;
+    $('oHeatStep').textContent = (hz.mode ? String(hz.mode) + ' · ' : '') + 'step ' + (+hz.step || 0) + (hz.maxStep != null ? '/' + hz.maxStep : '') + (hz.stateName && hz.stateName !== 'none' ? ' · ' + hz.stateName : '') + (eff && +hz.step > 0 ? ' · ' + [eff.res ? eff.res + 'p' : '', eff.fps ? eff.fps + ' fps' : '', eff.kbps ? (eff.kbps / 1000).toFixed(1) + ' Mbps' : ''].filter(Boolean).join(' ') : '');
+  }
+}
+$('bHeat').onchange = () => setHeat($('bHeat').value);
+
+/* Game launcher (APK §11.1): only when hello.caps.apps && caps.launch. */
+function openApps(force) {
+  if (!S.appsCap) return;
+  const ap = $('appsPanel'); ap.hidden = false; setMenu(false);
+  if (force || !S.apps) { S.apps = []; S.appsDone = false; sendInput({ t: 'apps', icons: true }); }
+  renderApps();
+  setTimeout(() => { try { $('appsSearch').focus(); } catch {} }, 0);
+}
+function onAppsMsg(m) {
+  if (!S.apps) S.apps = [];
+  const seen = new Set(S.apps.map(a => a.pkg));
+  (Array.isArray(m.list) ? m.list : []).forEach(a => { if (a && a.pkg && !seen.has(a.pkg)) { seen.add(a.pkg); S.apps.push({ pkg: String(a.pkg), label: String(a.label || a.pkg), icon: typeof a.icon === 'string' ? a.icon : '', game: !!a.game }); } });
+  if (m.done !== false) S.appsDone = true;
+  if (!$('appsPanel').hidden) renderApps();
+}
+function renderApps() {
+  const g = $('appsGrid'); if (!g) return;
+  g.innerHTML = '';
+  const q = ($('appsSearch').value || '').trim().toLowerCase();
+  const list = (S.apps || []).filter(a => !q || a.label.toLowerCase().includes(q) || a.pkg.toLowerCase().includes(q));
+  if (!list.length) { const e = document.createElement('div'); e.className = 'apps-empty'; e.textContent = !S.apps || (!S.appsDone && !S.apps.length) ? 'Loading apps…' : (q ? 'No apps match "' + q + '"' : 'No apps reported by the phone'); g.appendChild(e); return; }
+  list.slice(0, 400).forEach(a => {
+    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'listitem'); b.title = a.label + (a.game ? ' (game)' : ''); b.dataset.pkg = a.pkg;
+    if (a.pkg === S.fg) b.classList.add('fg');
+    if (a.icon) { const i = document.createElement('img'); i.alt = ''; i.loading = 'lazy'; i.src = /^data:/.test(a.icon) ? a.icon : 'data:image/png;base64,' + a.icon; b.appendChild(i); }
+    else { const ph = document.createElement('i'); ph.className = 'ph'; ph.textContent = (a.label[0] || '?').toUpperCase(); b.appendChild(ph); }
+    const l = document.createElement('span'); l.textContent = a.label; b.appendChild(l);
+    b.onclick = () => launchApp(a);
+    g.appendChild(b);
+  });
+}
+function launchApp(a) { S.launching = a; sendInput({ t: 'launch', pkg: a.pkg }); toast('Opening ' + a.label + '…'); $('appsPanel').hidden = true; }
+function onLaunchReply(m) {
+  const a = (S.apps || []).find(x => x.pkg === m.pkg), name = (a && a.label) || m.pkg || 'app';
+  if (m.ok === false) toast('Could not open ' + name + (m.err ? ': ' + m.err : ''), 4000);
+  S.launching = null;
+}
+$('bApps').onclick = () => { const ap = $('appsPanel'); if (!ap.hidden) { ap.hidden = true; return; } openApps(false); };
+$('appsClose').onclick = () => { $('appsPanel').hidden = true; };
+$('appsReload').onclick = () => openApps(true);
+$('appsSearch').oninput = () => renderApps();
+$('appsSearch').onkeydown = e => { if (e.key === 'Escape') { $('appsPanel').hidden = true; } else if (e.key === 'Enter') { const f = $('appsGrid').querySelector('button'); if (f) f.click(); } };
+/* ---------------- 1.7.0 APK §15.5: manual quality sliders (Quality → Manual) ---------------- */
+const MQ_RES = [480, 720, 1080, 1440, 0];
+const manualQ = (() => {
+  const q = store.get('manualQ', {}) || {};
+  return { res: MQ_RES.includes(+q.res) ? +q.res : 1080, fps: clamp(Math.round((+q.fps || 60) / 15) * 15, 15, 120), mbps: clamp(Math.round(+q.mbps || 12), 1, 40) };
+})();
+function syncManualUi() {
+  const on = $('bQuality').value === 'manual', box = $('manualQ'); if (!box) return;
+  box.hidden = !on;
+  for (const id of ['bFps', 'bBitrate']) { const r = $(id) && $(id).closest('.mrow'); if (r) r.hidden = on; }
+  $('mqRes').value = String(MQ_RES.indexOf(manualQ.res)); $('mqFps').value = String(manualQ.fps); $('mqKbps').value = String(manualQ.mbps);
+  $('mqResV').textContent = manualQ.res ? manualQ.res + 'p' : 'Native'; $('mqFpsV').textContent = manualQ.fps + ' fps'; $('mqKbpsV').textContent = manualQ.mbps + ' Mbps';
+}
+(function initManualQ() {
+  const upd = () => {
+    manualQ.res = MQ_RES[clamp(+$('mqRes').value | 0, 0, MQ_RES.length - 1)]; manualQ.fps = +$('mqFps').value; manualQ.mbps = +$('mqKbps').value;
+    store.set('manualQ', manualQ); syncManualUi();
+    clearTimeout(S.mqT); S.mqT = setTimeout(sendQuality, 250);
+  };
+  ['mqRes', 'mqFps', 'mqKbps'].forEach(id => { const el = $(id); if (el) el.oninput = upd; });
+  syncManualUi();
+})();
+
+/* ---------------- 1.7.0 APK §15.3: per-game profiles (the phone is the only store) ---------------- */
+function profSend(o) { sendInput(Object.assign({ t: 'profiles' }, o)); }
+function openProfiles() {
+  if (!S.profCap) return;
+  $('profPanel').hidden = false; setMenu(false); S.profEdit = null; S.profDel = null;
+  if (!S.profs) S.profs = null;
+  profSend({ op: 'list' }); renderProfiles();
+}
+function onProfilesMsg(m) {
+  if (m.op === 'list') { S.profs = Array.isArray(m.items) ? m.items.filter(x => x && x.pkg) : []; if (m.fg !== undefined) S.profFg = m.fg; renderProfiles(); return; }
+  if (m.op === 'set' || m.op === 'save') {
+    if (m.ok === false) { toast('Profile not saved' + (m.err ? ': ' + m.err : ''), 4000); return; }
+    const lbl = (m.profile && m.profile.label) || m.pkg || 'this game';
+    toast('Saved profile for ' + lbl); S.profEdit = null; profSend({ op: 'list' }); return;
+  }
+  if (m.op === 'delete') { if (m.ok === false) toast('Profile not deleted' + (m.err ? ': ' + m.err : ''), 4000); profSend({ op: 'list' }); return; }
+  if (m.op === 'changed') { if (!$('profPanel').hidden) profSend({ op: 'list' }); else S.profs = null; return; }
+}
+const qSummary = q => !q ? 'site quality' : [q.res != null ? (+q.res ? q.res + 'p' : 'native') : '', q.fps ? q.fps + ' fps' : '', q.maxKbps ? (q.maxKbps / 1000).toFixed(0) + ' Mbps' : (q.bitrate ? (q.bitrate >= 100000 ? q.bitrate / 1e6 : q.bitrate / 1000).toFixed(0) + ' Mbps' : ''), q.mode === 'lowlat' ? 'low latency' : ''].filter(Boolean).join(' · ') || 'site quality';
+function renderProfiles() {
+  const box = $('profList'); if (!box) return;
+  const fg = S.profFg || S.fg; const fgLabel = S.fgLabel || fg;
+  $('profFg').textContent = fg ? 'In front: ' + fgLabel : '';
+  $('profSave').disabled = !fg;
+  box.innerHTML = '';
+  if (S.profs == null) { const e = document.createElement('div'); e.className = 'prof-empty'; e.textContent = 'Loading profiles…'; box.appendChild(e); return; }
+  if (!S.profs.length) { const e = document.createElement('div'); e.className = 'prof-empty'; e.textContent = 'No game profiles yet. Open a game on the phone and press "Save current game".'; box.appendChild(e); return; }
+  S.profs.forEach(it => {
+    const row = document.createElement('div'); row.className = 'prof-item' + (it.pkg === fg ? ' fg' : ''); row.dataset.pkg = it.pkg;
+    const top = document.createElement('div'); top.className = 'prof-top';
+    const name = document.createElement('b'); name.textContent = it.label || it.pkg; name.title = it.pkg;
+    const auto = document.createElement('label'); const ac = document.createElement('input'); ac.type = 'checkbox'; ac.checked = it.auto !== false; ac.className = 'prof-auto';
+    ac.onchange = () => profSend({ op: 'set', pkg: it.pkg, profile: { auto: ac.checked } }); auto.append(ac, 'Auto');
+    const ed = document.createElement('button'); ed.type = 'button'; ed.className = 'prof-editbtn'; ed.textContent = S.profEdit === it.pkg ? 'Close' : 'Edit';
+    ed.onclick = () => { S.profEdit = S.profEdit === it.pkg ? null : it.pkg; S.profDel = null; renderProfiles(); };
+    const del = document.createElement('button'); del.type = 'button'; del.className = 'prof-del'; del.textContent = S.profDel === it.pkg ? 'Confirm delete' : 'Delete';
+    del.onclick = () => { if (S.profDel !== it.pkg) { S.profDel = it.pkg; renderProfiles(); return; } S.profDel = null; profSend({ op: 'delete', pkg: it.pkg }); };
+    top.append(name, auto, ed, del);
+    const sum = document.createElement('div'); sum.className = 'prof-sum';
+    sum.textContent = [qSummary(it.quality), it.heat ? 'heat ' + it.heat : '', it.perf ? 'perf' : '', it.hasKeymap ? 'key layout' : '', it.game ? 'game' : ''].filter(Boolean).join(' · ');
+    row.append(top, sum);
+    if (S.profEdit === it.pkg) row.appendChild(profEditor(it));
+    box.appendChild(row);
+  });
+}
+function profEditor(it) {
+  const q = it.quality || {}, f = document.createElement('div'); f.className = 'prof-edit';
+  const sel = (label, cls, opts, cur) => { const l = document.createElement('label'); const s = document.createElement('select'); s.className = cls; opts.forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; s.appendChild(o); }); if (cur != null && cur !== '' && !opts.some(o => o[0] === String(cur))) { const o = document.createElement('option'); o.value = String(cur); o.textContent = cls === 'pe-br' ? (+cur / 1000) + ' Mbps' : String(cur); s.appendChild(o); } /* keep a stored value the list does not offer (e.g. 8 Mbps) instead of dropping it on Save */ s.value = cur != null && [...s.options].some(o => o.value === String(cur)) ? String(cur) : ''; l.append(label + ' ', s); f.appendChild(l); return s; };
+  const kb = q.maxKbps || (q.bitrate ? (q.bitrate >= 100000 ? q.bitrate / 1000 : q.bitrate) : null);
+  const sRes = sel('Resolution', 'pe-res', [['', 'Site'], ['720', '720p'], ['1080', '1080p'], ['1440', '1440p'], ['0', 'Native']], q.res);
+  const sFps = sel('FPS', 'pe-fps', [['', 'Site'], ['30', '30'], ['60', '60'], ['90', '90'], ['120', '120']], q.fps);
+  const sBr = sel('Bitrate', 'pe-br', [['', 'Site'], ['5000', '5 Mbps'], ['10000', '10 Mbps'], ['15000', '15 Mbps'], ['20000', '20 Mbps'], ['30000', '30 Mbps'], ['40000', '40 Mbps']], kb ? Math.round(kb) : null);
+  const sHeat = S.heatModes.length ? sel('Heat', 'pe-heat', [['', 'Phone default']].concat(S.heatModes.map(h => [h.id, h.label])), it.heat) : null;
+  const km = document.createElement('label'); const kc = document.createElement('input'); kc.type = 'checkbox'; kc.className = 'pe-keymap'; km.append(kc, it.hasKeymap ? 'Replace key layout with the current one' : 'Save the current key layout'); f.appendChild(km);
+  let rmk = null; if (it.hasKeymap) { const l = document.createElement('label'); rmk = document.createElement('input'); rmk.type = 'checkbox'; rmk.className = 'pe-rmkeymap'; l.append(rmk, 'Remove key layout'); f.appendChild(l); }
+  const save = document.createElement('button'); save.type = 'button'; save.className = 'pe-save primary'; save.textContent = 'Save'; f.appendChild(save);
+  save.onclick = () => {
+    const nq = {};
+    for (const k of ['preset', 'mode', 'touchSmooth']) if (q[k] != null) nq[k] = q[k];
+    if (sRes.value !== '') nq.res = +sRes.value; if (sFps.value !== '') nq.fps = +sFps.value; if (sBr.value !== '') { nq.maxKbps = +sBr.value; nq.bitrate = +sBr.value; }
+    const prof = { label: it.label || it.pkg, quality: Object.keys(nq).length ? nq : null }; // null deletes the field (merge)
+    if (sHeat) prof.heat = sHeat.value || null;
+    if (kc.checked) { const body = JSON.parse(JSON.stringify(layout || { controls: [] })); if (JSON.stringify(body).length > 48000) { toast('This key layout is too large to store on the phone', 4000); return; } prof.keymap = body; }
+    else if (rmk && rmk.checked) prof.keymap = null;
+    profSend({ op: 'set', pkg: it.pkg, profile: prof });
+  };
+  return f;
+}
+/* Phone-applied profile: load its keymap into the key mapper; restore the previous layout when cleared. */
+function onProfileEvent(m) {
+  if (m.event === 'applied') {
+    const pf = m.profile || {}, label = m.label || pf.label || m.pkg || 'game';
+    if (pf.keymap && typeof pf.keymap === 'object') {
+      try {
+        const name = 'Game: ' + String(label).slice(0, 24);
+        if (!S.profMap) S.profPrevMap = maps.active;
+        else if (S.profMap !== name) delete maps.list[S.profMap];
+        maps.list[name] = sanitizeProfile(pf.keymap); S.profMap = name; useProfile(name);
+      } catch (e) { diag('profile', 'keymap rejected: ' + (e && e.message)); }
+    }
+    toast('Profile applied: ' + label + (Array.isArray(m.skipped) && m.skipped.includes('quality') ? ' (site quality kept)' : ''), 3000);
+    if (!$('profPanel').hidden) renderProfiles();
+  } else if (m.event === 'cleared') {
+    restoreGameKeymap(false);
+  }
+}
+function restoreGameKeymap(silent) {
+  if (!S.profMap) return;
+  const prev = S.profPrevMap && maps.list[S.profPrevMap] && S.profPrevMap !== S.profMap ? S.profPrevMap : (maps.list.Default ? 'Default' : Object.keys(maps.list).find(k => k !== S.profMap));
+  delete maps.list[S.profMap]; S.profMap = null; S.profPrevMap = null;
+  if (prev) useProfile(prev); else saveMaps();
+  if (!silent) toast('Game profile cleared: default layout restored', 2500);
+}
+$('bProfiles').onclick = openProfiles;
+$('profClose').onclick = () => { $('profPanel').hidden = true; };
+$('profSave').onclick = () => profSend(Object.assign({ op: 'save' }, (S.profFg || S.fg) ? { pkg: S.profFg || S.fg } : {}));
+applyTheme();
 initRelease(); showDesktopBtn(); showHidBtn(); syncFitUI(); refreshShortcutTitles(); refreshDesktopUi();
 function badge() { $('sigBadge').textContent = LOCAL_MODE ? 'Local mode: signaling via this phone, no internet needed' : settings.sig === 'own' ? 'Signaling: own server' : 'Signaling: public relay (ntfy)'; }
 badge(); drawQr(); renderDevices();
 // codecs info for debugging
-if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, nativeSize, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect, pictureRect, get layout() { return layout; }, maps, lookMove, releaseAll, setRootCaps, onPhoneMsg, hasRoot, rootSet, useProfile, PRESETS, sanitizeProfile, connType, Signal, LOCAL_MODE, iceServers, inSiteField, SITE_SHORTCUTS, isSiteShortcut, shortcutMod, shortcutHint, setDesktopCaps, toggleDesktop, requestDesktop, ptrs, touch, pidOf, setMenu, showBar, hideBar, ackedSend, ackDone, diag, DIAG, onDrop, resumeSession, qualityMessage, rankCodecs, preferCodecs, hwDecodable, probeWeakDecode, phoneLat, diagReport, flushAll, kickFlush, requestHid, applyHid, toggleHid, setHidCaps, onInputReply, applyLatency, sendQuality, flushPtrs, queueMouse, pcMode, checkStale, setBadge, updateStatsBadge, updateTouchChip, resetTouch, onScreenStick, floatJoyMove, lookEnd, sendInput, applyAudio, setAudio,  applyDesktop, onDisplayReply, FORCE_DESKTOP, mouseMsg, flushMouse, desktopSize, targetDesktopSize, maybeResendDesktop, effectiveFit, setFit, deskScale, setDeskScale, applyQualityReply, applyAppliedQuality, stageSize, joyRadii, joyTick, pollPad, deadStick, padToTouchOn };
+if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, nativeSize, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect, pictureRect, get layout() { return layout; }, maps, lookMove, releaseAll, setRootCaps, onPhoneMsg, hasRoot, rootSet, useProfile, PRESETS, sanitizeProfile, connType, Signal, LOCAL_MODE, iceServers, inSiteField, SITE_SHORTCUTS, isSiteShortcut, shortcutMod, shortcutHint, setDesktopCaps, toggleDesktop, requestDesktop, ptrs, touch, pidOf, setMenu, showBar, hideBar, ackedSend, ackDone, diag, DIAG, onDrop, resumeSession, qualityMessage, rankCodecs, preferCodecs, hwDecodable, probeWeakDecode, phoneLat, diagReport, flushAll, kickFlush, requestHid, applyHid, toggleHid, setHidCaps, onInputReply, applyLatency, sendQuality, flushPtrs, queueMouse, pcMode, checkStale, setBadge, updateStatsBadge, updateTouchChip, resetTouch, onScreenStick, floatJoyMove, lookEnd, sendInput, applyAudio, setAudio,  applyDesktop, onDisplayReply, FORCE_DESKTOP, mouseMsg, flushMouse, desktopSize, targetDesktopSize, maybeResendDesktop, effectiveFit, setFit, deskScale, setDeskScale, applyQualityReply, applyAppliedQuality, prefs, loadPrefs, savePrefs, setPref, setShortcut, resetShortcuts, applyTheme, openPrefs, toggleHelp, viewerSize, screenshot, openApps, renderApps, setQolCaps, autoConnectLast, scLabel, joyVec, setHeat, openProfiles, onProfilesMsg, onProfileEvent, manualQ, syncManualUi, updatePowerHeat, stageSize, joyRadii, joyTick, pollPad, deadStick, padToTouchOn };
 const pc = params.get('code');
 if (/^\d{6}$/.test(pc || '')) { boxes.forEach((b, i) => b.value = pc[i]); setTimeout(() => go(pc), 300); try { history.replaceState(null, '', location.pathname); } catch {} }
+else if (prefs.autoConnect && params.get('auto') !== '0') autoConnectLast();

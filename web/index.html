@@ -16,6 +16,7 @@
 </head><body>
 <div class="bg"></div>
 <main id="home" class="screen active">
+  <div class="home-tools"><button id="btnHelp" class="ib" type="button" aria-label="Shortcuts and tips" title="Shortcuts and tips (?)"><span class="ico" data-icon="help"></span></button><button id="btnPrefs" class="ib" type="button" aria-label="Settings" title="Settings"><span class="ico" data-icon="prefs"></span></button></div>
   <section class="hero connect">
     <div class="mark" data-icon="logo" aria-hidden="true"></div>
     <h1 class="wordmark">RemotePlay</h1>
@@ -28,7 +29,7 @@
       <div class="moreways-body">
         <div class="moreways-row">
           <span id="sigBadge" class="pill" title="Signaling transport"></span>
-          <button id="btnSettings" class="ghost" type="button"><span class="ico" data-icon="settings"></span> Settings</button>
+          <button id="btnSettings" class="ghost" type="button"><span class="ico" data-icon="settings"></span> Connection</button>
         </div>
 
         <div class="orient-block">
@@ -98,6 +99,8 @@
         <button id="bLock" class="ib" title="Mouse look (Alt+`)" aria-label="Mouse look"><span class="ico" data-icon="mouselook"></span></button>
         <button id="bDesk" class="ib" title="Desktop mode" aria-label="Desktop mode" hidden><span class="ico" data-icon="desktop"></span></button>
         <button id="bHid" class="ib" title="PC input: keyboard and mouse act like a real keyboard and mouse on the phone" aria-label="PC input" hidden><span class="ico" data-icon="keyboard"></span></button>
+        <button id="bApps" class="ib" title="Apps on the phone" aria-label="Apps" hidden><span class="ico" data-icon="apps"></span></button>
+        <button id="bSnap" class="ib" title="Screenshot (PNG)" aria-label="Screenshot"><span class="ico" data-icon="screenshot"></span></button>
         <button id="bMore" class="ib" title="More" aria-label="More" aria-haspopup="true" aria-expanded="false"><span class="ico" data-icon="more"></span></button>
         <button id="bEnd" class="ib danger" title="Disconnect" aria-label="Disconnect"><span class="ico" data-icon="disconnect"></span></button>
       </div>
@@ -139,11 +142,16 @@
 
         <div class="msec">
           <div class="mrow"><span class="mlbl">Quality</span>
-            <select id="bQuality" title="Stream quality"><option value="auto">Auto</option><option value="720">720p 60</option><option value="1080">1080p 60</option><option value="1440">1440p 60</option><option value="native">Native</option><option value="smooth120">1080p 120</option></select></div>
+            <select id="bQuality" title="Stream quality"><option value="auto">Auto</option><option value="720">720p 60</option><option value="1080">1080p 60</option><option value="1440">1440p 60</option><option value="native">Native</option><option value="smooth120">1080p 120</option><option value="manual">Manual</option></select></div>
           <div class="mrow"><span class="mlbl">Frame rate</span>
             <select id="bFps" title="Frame rate cap"><option>30</option><option selected>60</option><option>90</option><option>120</option></select></div>
           <div class="mrow"><span class="mlbl">Bitrate cap</span>
             <select id="bBitrate" title="Bitrate cap"><option value="0">Auto</option><option value="10">10 Mbps</option><option value="20">20 Mbps</option><option value="40">40 Mbps</option><option value="60">60 Mbps</option></select></div>
+          <div id="manualQ" class="manualq" hidden>
+            <label class="mrow"><span class="mlbl">Resolution</span><input type="range" id="mqRes" min="0" max="4" step="1" aria-label="Manual resolution"><output id="mqResV"></output></label>
+            <label class="mrow"><span class="mlbl">Frame rate</span><input type="range" id="mqFps" min="15" max="120" step="15" aria-label="Manual frame rate"><output id="mqFpsV"></output></label>
+            <label class="mrow"><span class="mlbl">Bitrate</span><input type="range" id="mqKbps" min="1" max="40" step="1" aria-label="Manual bitrate"><output id="mqKbpsV"></output></label>
+          </div>
           <div class="mrow"><span class="mlbl">Profile</span>
             <select id="bProfile"><option value="desktop">Desktop</option><option value="gaming">Gaming</option><option value="productivity">Productivity</option></select></div>
           <details class="adv"><summary>Advanced quality</summary>
@@ -166,6 +174,10 @@
           <button id="bFile" class="mi" title="Send file"><span class="ico" data-icon="file"></span><span class="mlabel">Send file</span></button>
           <button id="bPad" class="mi" title="On-screen gamepad"><span class="ico" data-icon="gamepad"></span><span class="mlabel">Gamepad</span></button>
           <button id="bOverlay" class="mi" title="Performance overlay"><span class="ico" data-icon="stats"></span><span class="mlabel">Stats overlay</span></button>
+          <div id="bHeatRow" class="mi" hidden><span class="ico" data-icon="heat"></span><span class="mlabel">Heat mode</span><select id="bHeat" aria-label="Heat mode"></select></div>
+          <button id="bProfiles" class="mi" title="Per-game profiles on the phone" hidden><span class="ico" data-icon="gamepad"></span><span class="mlabel">Game profiles</span></button>
+          <button id="bPrefs" class="mi" title="Settings"><span class="ico" data-icon="prefs"></span><span class="mlabel">Settings</span></button>
+          <button id="bHelp" class="mi" title="Shortcuts and tips"><span class="ico" data-icon="help"></span><span class="mlabel">Shortcuts and tips</span><kbd data-k="/">Alt+/</kbd></button>
           <button id="bBadge" class="mi" title="Small ping / FPS badge"><span class="ico" data-icon="badge"></span><span class="mlabel">Ping and FPS badge</span></button>
           <button id="bCursor" class="mi" title="Show local cursor" hidden><span class="ico" data-icon="cursor-show"></span><span class="mlabel">Local cursor</span></button>
           <button id="bRoot" class="mi" title="Root options" hidden><span class="ico" data-icon="root"></span><span class="mlabel">Root options</span></button>
@@ -205,7 +217,15 @@
         <input type="file" id="mpFile" accept=".json,application/json" hidden>
       </div>
       <div id="rootPanel" class="mapper rootp" hidden><div class="mp-row"><b>Root options</b><button type="button" class="ib sm" aria-label="Close" onclick="this.closest('.rootp').hidden=true"><span class="ico" data-icon="close"></span></button></div><div id="rootList" class="mp-insp"></div></div>
-      <div id="overlay" class="overlay" hidden><div>Resolution <b id="oRes">–</b></div><div>FPS <b id="oFps">–</b></div><div>Latency <b id="oLat">–</b></div><div>Phone <b id="oPhoneLat">–</b></div><div>Bitrate <b id="oBr">–</b></div><div>Dropped <b id="oDrop">–</b></div><div>Codec <b id="oCodec">–</b></div><div>Encoder <b id="oEnc">–</b></div><div>Temp <b id="oTemp">–</b></div><div>Battery <b id="oBat">–</b></div><div id="oHeat" class="heat" hidden>Phone is hot</div></div>
+      <div id="appsPanel" class="mapper appsp" hidden>
+        <div class="mp-row"><b>Apps</b><input id="appsSearch" type="search" placeholder="Search apps" aria-label="Search apps" autocomplete="off"><button type="button" id="appsReload" class="ib sm" aria-label="Reload list" title="Reload list"><span class="ico" data-icon="touchreset"></span></button><button type="button" id="appsClose" class="ib sm" aria-label="Close"><span class="ico" data-icon="close"></span></button></div>
+        <div id="appsGrid" class="apps-grid" role="list"></div>
+      </div>
+      <div id="profPanel" class="mapper profp" hidden>
+        <div class="mp-row"><b>Game profiles</b><span id="profFg" class="prof-fg"></span><button type="button" id="profSave" class="small">Save current game</button><button type="button" id="profClose" class="ib sm" aria-label="Close"><span class="ico" data-icon="close"></span></button></div>
+        <div id="profList" class="prof-list"></div>
+      </div>
+      <div id="overlay" class="overlay" hidden><div>Resolution <b id="oRes">–</b></div><div>FPS <b id="oFps">–</b></div><div>Latency <b id="oLat">–</b></div><div>Phone <b id="oPhoneLat">–</b></div><div>Bitrate <b id="oBr">–</b></div><div>Dropped <b id="oDrop">–</b></div><div>Codec <b id="oCodec">–</b></div><div>Encoder <b id="oEnc">–</b></div><div>Temp <b id="oTemp">–</b></div><div>Battery <b id="oBat">–</b></div><div id="oPowerRow" hidden>Power <b id="oPower">–</b></div><div id="oHeatRow" hidden>Heat <b id="oHeatStep">–</b></div><div id="oHeat" class="heat" hidden>Phone is hot</div></div>
       <div id="toast" class="toast"></div>
       <button type="button" id="soundPrompt" class="sound-prompt" hidden>Click to enable sound</button>
       <div id="pipPlaceholder" class="pip-ph" hidden>Playing in a pop-out window. Close it or press <b>Pop in</b> to return.</div>
@@ -227,6 +247,32 @@
   <label>TURN username <input id="sTu"></label>
   <label>TURN credential <input id="sTc" type="password" autocomplete="off"></label>
   <div class="row"><button value="cancel" class="ghost">Cancel</button><button id="sSave" value="ok" class="primary">Save</button></div>
+</form></dialog>
+<dialog id="prefs" class="prefs"><form method="dialog">
+  <div class="prefs-head"><h3>Settings</h3><button value="close" class="ib sm" aria-label="Close"><span class="ico" data-icon="close"></span></button></div>
+  <section><h4>Appearance</h4>
+    <div class="prow"><span>Theme</span><div class="seg compact" id="pTheme" role="radiogroup" aria-label="Theme"><button type="button" data-v="dark">Dark</button><button type="button" data-v="light">Light</button><button type="button" data-v="auto">Auto</button></div></div>
+    <div class="prow"><span>Accent</span><div id="pAccent" class="swatches" role="radiogroup" aria-label="Accent color"></div></div>
+  </section>
+  <section><h4>Shortcuts <small id="pModHint" class="muted"></small></h4>
+    <div id="pKeys" class="pkeys"></div>
+    <div class="prow"><span id="pKeyMsg" class="pmsg" role="status" aria-live="polite"></span><button type="button" id="pKeysReset" class="small ghost">Reset shortcuts</button></div>
+  </section>
+  <section><h4>Controls</h4>
+    <label class="prange">Mouse-look sensitivity <output id="pLookSensV"></output><input type="range" id="pLookSens" min="0.2" max="4" step="0.1"></label>
+    <label class="prange">Joystick dead zone <output id="pJoyDeadV"></output><input type="range" id="pJoyDead" min="0" max="0.5" step="0.01"></label>
+    <label class="prange">Joystick sensitivity <output id="pJoySensV"></output><input type="range" id="pJoySens" min="0.5" max="2" step="0.05"></label>
+    <label class="prange">On-screen control opacity <output id="pCtlOpV"></output><input type="range" id="pCtlOp" min="0.2" max="1" step="0.05"></label>
+    <label class="prange">On-screen control size <output id="pCtlSizeV"></output><input type="range" id="pCtlSize" min="0.6" max="1.6" step="0.05"></label>
+  </section>
+  <section><h4>Startup</h4>
+    <label class="chk"><input type="checkbox" id="pAuto"> Connect to the last phone when this page opens</label>
+  </section>
+  <div class="row"><button type="button" id="pConn" class="ghost">Connection…</button><button type="button" id="pReset" class="ghost">Reset all</button><button value="ok" class="primary">Done</button></div>
+</form></dialog>
+<dialog id="help" class="help"><form method="dialog">
+  <div class="prefs-head"><h3>Shortcuts and tips</h3><button value="close" class="ib sm" aria-label="Close"><span class="ico" data-icon="close"></span></button></div>
+  <div id="helpBody"></div>
 </form></dialog>
 <script src="vendor/qrcode.js"></script>
 <script src="icons-data.js"></script>
