@@ -163,10 +163,52 @@ dialog .chk input{width:auto;margin:0}dialog .row{margin-top:18px;justify-conten
 
 .touch-chip{position:absolute;top:44px;right:10px;z-index:7;padding:5px 10px;border-radius:99px;font-size:12px;background:#101216f2;border:1px solid #ffb06766;color:#ffb067}
 .touch-chip[data-s=dead]{border-color:#ef5b5b88;color:#ff8e8e;cursor:pointer}
+
+/* 1.6.0: light theme (home + dialogs; the session stays dark), settings, help, launcher, control opacity/size */
+html[data-theme=light]{--bg:#f5f6f8;--panel:#fff;--panel2:#eef0f3;--line:#d8dce2;--tx:#14171c;--mut:#5c6370}
+html[data-theme=light] button:hover{background:#e4e7ec;border-color:#c9ced6}
+html[data-theme=light] .stage{--bg:#08090b;--panel:#101216;--panel2:#171a1f;--line:#23272f;--tx:#e9ebee;--mut:#8a909b;color:var(--tx)}
+html[data-theme=light] .stage button:hover{background:#1d2127;border-color:#2f353f}
+.vlayer>*,.vpad>*{opacity:var(--ctl-op,1)}
+.vlayer .joy,.vlayer .gb{transform:translate(-50%,-50%) scale(var(--ctl-scale,1))}
+.vpad>*{zoom:var(--ctl-scale,1)}
+dialog.prefs,dialog.help{width:min(520px,94vw);max-height:90vh;overflow:auto}
+.prefs-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.prefs-head h3{margin:0}
+dialog section{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+dialog h4{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);font-weight:600}
+dialog h4 small{text-transform:none;letter-spacing:0;font-weight:400}
+.prow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0;font-size:13px}
+.swatches{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.swatches button{width:26px;height:26px;padding:0;border-radius:50%;border:2px solid transparent;background:var(--sw)}
+.swatches button.on{border-color:var(--tx)}.swatches button.txt{width:auto;padding:0 10px;font-size:12px;background:var(--panel2);border-color:var(--line)}.swatches button.txt.on{border-color:var(--ac)}
+.pkeys{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;font-size:13px}
+.pkeys button{min-width:96px;font-variant-numeric:tabular-nums;font-size:12px;padding:5px 10px}.pkeys button.wait{border-color:var(--ac);color:var(--ac)}
+.pmsg{font-size:12px;color:var(--mut)}.pmsg.err{color:var(--bad)}
+dialog .prange{display:grid;grid-template-columns:1fr auto;align-items:center;margin:8px 0}dialog .prange input{grid-column:1/-1;padding:0;margin-top:2px;accent-color:var(--ac)}dialog .prange output{font-variant-numeric:tabular-nums;color:var(--tx);font-size:12px}
+.help-keys{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13px;margin:8px 0}.help-keys kbd,.help kbd{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font:12px ui-monospace,monospace;white-space:nowrap}
+.help ul{margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.6;color:var(--mut)}
+.mapper.appsp{bottom:auto;top:64px;width:min(94%,560px);max-height:calc(100% - 90px)}
+.appsp input[type=search]{flex:1;min-width:0;background:#171a1f;color:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 9px}
+.apps-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px;overflow:auto;min-height:60px}
+.apps-grid button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border-radius:10px;background:transparent;border-color:transparent;font-size:11px;line-height:1.2;color:#fff}
+.apps-grid button:hover{background:#ffffff12}.apps-grid button.fg{border-color:var(--ac)}
+.apps-grid img,.apps-grid .ph{width:40px;height:40px;border-radius:10px;object-fit:contain}.apps-grid .ph{display:grid;place-items:center;background:#ffffff14;font-weight:700;font-size:16px}
+.apps-grid span{max-width:100%;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-align:center}
+.apps-empty{color:#fff9;font-size:12px;padding:6px}
+#bHeatRow select{background:#171a1f;color:#fff;border:1px solid var(--line);border-radius:8px;padding:2px 6px}
+.home-tools{position:absolute;top:12px;right:12px;display:flex;gap:4px;z-index:2}.home-tools .ib{background:transparent;border-color:transparent;color:var(--mut)}.home-tools .ib:hover{color:var(--tx);background:var(--panel2)}
+.manualq .mrow{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center}.manualq input{accent-color:var(--ac);min-width:0}.manualq output{font-variant-numeric:tabular-nums;color:var(--mut);min-width:64px;text-align:right}
+.mapper.profp{bottom:auto;top:64px;width:min(94%,560px);max-height:calc(100% - 90px)}.prof-fg{flex:1;color:#fff9;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prof-list{display:flex;flex-direction:column;gap:6px;overflow:auto}.prof-item{border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.prof-item.fg{border-color:var(--ac)}.prof-top{display:flex;align-items:center;gap:8px}.prof-top b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.prof-sum{color:#fff9;font-size:12px}
+.prof-item button,.mapper .small{padding:4px 10px;font-size:12px}.prof-item label{display:flex;align-items:center;gap:4px;font-size:12px;color:#fffc}
+.prof-edit{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px}.prof-edit select{background:#171a1f;color:#fff;border:1px solid var(--line);border-radius:8px;padding:4px}
+.prof-empty{color:#fff9;font-size:12px;padding:4px}
 </style>
 </head><body>
 <div class="bg"></div>
 <main id="home" class="screen active">
+  <div class="home-tools"><button id="btnHelp" class="ib" type="button" aria-label="Shortcuts and tips" title="Shortcuts and tips (?)"><span class="ico" data-icon="help"></span></button><button id="btnPrefs" class="ib" type="button" aria-label="Settings" title="Settings"><span class="ico" data-icon="prefs"></span></button></div>
   <section class="hero connect">
     <div class="mark" data-icon="logo" aria-hidden="true"></div>
     <h1 class="wordmark">RemotePlay</h1>
@@ -179,7 +221,7 @@ dialog .chk input{width:auto;margin:0}dialog .row{margin-top:18px;justify-conten
       <div class="moreways-body">
         <div class="moreways-row">
           <span id="sigBadge" class="pill" title="Signaling transport"></span>
-          <button id="btnSettings" class="ghost" type="button"><span class="ico" data-icon="settings"></span> Settings</button>
+          <button id="btnSettings" class="ghost" type="button"><span class="ico" data-icon="settings"></span> Connection</button>
         </div>
 
         <div class="orient-block">
@@ -249,6 +291,8 @@ dialog .chk input{width:auto;margin:0}dialog .row{margin-top:18px;justify-conten
         <button id="bLock" class="ib" title="Mouse look (Alt+`)" aria-label="Mouse look"><span class="ico" data-icon="mouselook"></span></button>
         <button id="bDesk" class="ib" title="Desktop mode" aria-label="Desktop mode" hidden><span class="ico" data-icon="desktop"></span></button>
         <button id="bHid" class="ib" title="PC input: keyboard and mouse act like a real keyboard and mouse on the phone" aria-label="PC input" hidden><span class="ico" data-icon="keyboard"></span></button>
+        <button id="bApps" class="ib" title="Apps on the phone" aria-label="Apps" hidden><span class="ico" data-icon="apps"></span></button>
+        <button id="bSnap" class="ib" title="Screenshot (PNG)" aria-label="Screenshot"><span class="ico" data-icon="screenshot"></span></button>
         <button id="bMore" class="ib" title="More" aria-label="More" aria-haspopup="true" aria-expanded="false"><span class="ico" data-icon="more"></span></button>
         <button id="bEnd" class="ib danger" title="Disconnect" aria-label="Disconnect"><span class="ico" data-icon="disconnect"></span></button>
       </div>
@@ -290,11 +334,16 @@ dialog .chk input{width:auto;margin:0}dialog .row{margin-top:18px;justify-conten
 
         <div class="msec">
           <div class="mrow"><span class="mlbl">Quality</span>
-            <select id="bQuality" title="Stream quality"><option value="auto">Auto</option><option value="720">720p 60</option><option value="1080">1080p 60</option><option value="1440">1440p 60</option><option value="native">Native</option><option value="smooth120">1080p 120</option></select></div>
+            <select id="bQuality" title="Stream quality"><option value="auto">Auto</option><option value="720">720p 60</option><option value="1080">1080p 60</option><option value="1440">1440p 60</option><option value="native">Native</option><option value="smooth120">1080p 120</option><option value="manual">Manual</option></select></div>
           <div class="mrow"><span class="mlbl">Frame rate</span>
             <select id="bFps" title="Frame rate cap"><option>30</option><option selected>60</option><option>90</option><option>120</option></select></div>
           <div class="mrow"><span class="mlbl">Bitrate cap</span>
             <select id="bBitrate" title="Bitrate cap"><option value="0">Auto</option><option value="10">10 Mbps</option><option value="20">20 Mbps</option><option value="40">40 Mbps</option><option value="60">60 Mbps</option></select></div>
+          <div id="manualQ" class="manualq" hidden>
+            <label class="mrow"><span class="mlbl">Resolution</span><input type="range" id="mqRes" min="0" max="4" step="1" aria-label="Manual resolution"><output id="mqResV"></output></label>
+            <label class="mrow"><span class="mlbl">Frame rate</span><input type="range" id="mqFps" min="15" max="120" step="15" aria-label="Manual frame rate"><output id="mqFpsV"></output></label>
+            <label class="mrow"><span class="mlbl">Bitrate</span><input type="range" id="mqKbps" min="1" max="40" step="1" aria-label="Manual bitrate"><output id="mqKbpsV"></output></label>
+          </div>
           <div class="mrow"><span class="mlbl">Profile</span>
             <select id="bProfile"><option value="desktop">Desktop</option><option value="gaming">Gaming</option><option value="productivity">Productivity</option></select></div>
           <details class="adv"><summary>Advanced quality</summary>
@@ -317,6 +366,10 @@ dialog .chk input{width:auto;margin:0}dialog .row{margin-top:18px;justify-conten
           <button id="bFile" class="mi" title="Send file"><span class="ico" data-icon="file"></span><span class="mlabel">Send file</span></button>
           <button id="bPad" class="mi" title="On-screen gamepad"><span class="ico" data-icon="gamepad"></span><span class="mlabel">Gamepad</span></button>
           <button id="bOverlay" class="mi" title="Performance overlay"><span class="ico" data-icon="stats"></span><span class="mlabel">Stats overlay</span></button>
+          <div id="bHeatRow" class="mi" hidden><span class="ico" data-icon="heat"></span><span class="mlabel">Heat mode</span><select id="bHeat" aria-label="Heat mode"></select></div>
+          <button id="bProfiles" class="mi" title="Per-game profiles on the phone" hidden><span class="ico" data-icon="gamepad"></span><span class="mlabel">Game profiles</span></button>
+          <button id="bPrefs" class="mi" title="Settings"><span class="ico" data-icon="prefs"></span><span class="mlabel">Settings</span></button>
+          <button id="bHelp" class="mi" title="Shortcuts and tips"><span class="ico" data-icon="help"></span><span class="mlabel">Shortcuts and tips</span><kbd data-k="/">Alt+/</kbd></button>
           <button id="bBadge" class="mi" title="Small ping / FPS badge"><span class="ico" data-icon="badge"></span><span class="mlabel">Ping and FPS badge</span></button>
           <button id="bCursor" class="mi" title="Show local cursor" hidden><span class="ico" data-icon="cursor-show"></span><span class="mlabel">Local cursor</span></button>
           <button id="bRoot" class="mi" title="Root options" hidden><span class="ico" data-icon="root"></span><span class="mlabel">Root options</span></button>
@@ -356,7 +409,15 @@ dialog .chk input{width:auto;margin:0}dialog .row{margin-top:18px;justify-conten
         <input type="file" id="mpFile" accept=".json,application/json" hidden>
       </div>
       <div id="rootPanel" class="mapper rootp" hidden><div class="mp-row"><b>Root options</b><button type="button" class="ib sm" aria-label="Close" onclick="this.closest('.rootp').hidden=true"><span class="ico" data-icon="close"></span></button></div><div id="rootList" class="mp-insp"></div></div>
-      <div id="overlay" class="overlay" hidden><div>Resolution <b id="oRes">–</b></div><div>FPS <b id="oFps">–</b></div><div>Latency <b id="oLat">–</b></div><div>Phone <b id="oPhoneLat">–</b></div><div>Bitrate <b id="oBr">–</b></div><div>Dropped <b id="oDrop">–</b></div><div>Codec <b id="oCodec">–</b></div><div>Encoder <b id="oEnc">–</b></div><div>Temp <b id="oTemp">–</b></div><div>Battery <b id="oBat">–</b></div><div id="oHeat" class="heat" hidden>Phone is hot</div></div>
+      <div id="appsPanel" class="mapper appsp" hidden>
+        <div class="mp-row"><b>Apps</b><input id="appsSearch" type="search" placeholder="Search apps" aria-label="Search apps" autocomplete="off"><button type="button" id="appsReload" class="ib sm" aria-label="Reload list" title="Reload list"><span class="ico" data-icon="touchreset"></span></button><button type="button" id="appsClose" class="ib sm" aria-label="Close"><span class="ico" data-icon="close"></span></button></div>
+        <div id="appsGrid" class="apps-grid" role="list"></div>
+      </div>
+      <div id="profPanel" class="mapper profp" hidden>
+        <div class="mp-row"><b>Game profiles</b><span id="profFg" class="prof-fg"></span><button type="button" id="profSave" class="small">Save current game</button><button type="button" id="profClose" class="ib sm" aria-label="Close"><span class="ico" data-icon="close"></span></button></div>
+        <div id="profList" class="prof-list"></div>
+      </div>
+      <div id="overlay" class="overlay" hidden><div>Resolution <b id="oRes">–</b></div><div>FPS <b id="oFps">–</b></div><div>Latency <b id="oLat">–</b></div><div>Phone <b id="oPhoneLat">–</b></div><div>Bitrate <b id="oBr">–</b></div><div>Dropped <b id="oDrop">–</b></div><div>Codec <b id="oCodec">–</b></div><div>Encoder <b id="oEnc">–</b></div><div>Temp <b id="oTemp">–</b></div><div>Battery <b id="oBat">–</b></div><div id="oPowerRow" hidden>Power <b id="oPower">–</b></div><div id="oHeatRow" hidden>Heat <b id="oHeatStep">–</b></div><div id="oHeat" class="heat" hidden>Phone is hot</div></div>
       <div id="toast" class="toast"></div>
       <button type="button" id="soundPrompt" class="sound-prompt" hidden>Click to enable sound</button>
       <div id="pipPlaceholder" class="pip-ph" hidden>Playing in a pop-out window. Close it or press <b>Pop in</b> to return.</div>
@@ -378,6 +439,32 @@ dialog .chk input{width:auto;margin:0}dialog .row{margin-top:18px;justify-conten
   <label>TURN username <input id="sTu"></label>
   <label>TURN credential <input id="sTc" type="password" autocomplete="off"></label>
   <div class="row"><button value="cancel" class="ghost">Cancel</button><button id="sSave" value="ok" class="primary">Save</button></div>
+</form></dialog>
+<dialog id="prefs" class="prefs"><form method="dialog">
+  <div class="prefs-head"><h3>Settings</h3><button value="close" class="ib sm" aria-label="Close"><span class="ico" data-icon="close"></span></button></div>
+  <section><h4>Appearance</h4>
+    <div class="prow"><span>Theme</span><div class="seg compact" id="pTheme" role="radiogroup" aria-label="Theme"><button type="button" data-v="dark">Dark</button><button type="button" data-v="light">Light</button><button type="button" data-v="auto">Auto</button></div></div>
+    <div class="prow"><span>Accent</span><div id="pAccent" class="swatches" role="radiogroup" aria-label="Accent color"></div></div>
+  </section>
+  <section><h4>Shortcuts <small id="pModHint" class="muted"></small></h4>
+    <div id="pKeys" class="pkeys"></div>
+    <div class="prow"><span id="pKeyMsg" class="pmsg" role="status" aria-live="polite"></span><button type="button" id="pKeysReset" class="small ghost">Reset shortcuts</button></div>
+  </section>
+  <section><h4>Controls</h4>
+    <label class="prange">Mouse-look sensitivity <output id="pLookSensV"></output><input type="range" id="pLookSens" min="0.2" max="4" step="0.1"></label>
+    <label class="prange">Joystick dead zone <output id="pJoyDeadV"></output><input type="range" id="pJoyDead" min="0" max="0.5" step="0.01"></label>
+    <label class="prange">Joystick sensitivity <output id="pJoySensV"></output><input type="range" id="pJoySens" min="0.5" max="2" step="0.05"></label>
+    <label class="prange">On-screen control opacity <output id="pCtlOpV"></output><input type="range" id="pCtlOp" min="0.2" max="1" step="0.05"></label>
+    <label class="prange">On-screen control size <output id="pCtlSizeV"></output><input type="range" id="pCtlSize" min="0.6" max="1.6" step="0.05"></label>
+  </section>
+  <section><h4>Startup</h4>
+    <label class="chk"><input type="checkbox" id="pAuto"> Connect to the last phone when this page opens</label>
+  </section>
+  <div class="row"><button type="button" id="pConn" class="ghost">Connection…</button><button type="button" id="pReset" class="ghost">Reset all</button><button value="ok" class="primary">Done</button></div>
+</form></dialog>
+<dialog id="help" class="help"><form method="dialog">
+  <div class="prefs-head"><h3>Shortcuts and tips</h3><button value="close" class="ib sm" aria-label="Close"><span class="ico" data-icon="close"></span></button></div>
+  <div id="helpBody"></div>
 </form></dialog>
 <script>//---------------------------------------------------------------------
 //
@@ -2678,13 +2765,13 @@ var qrcode = function() {
 }));
 </script>
 <script>/* generated by build-icons.py. Icons: Lucide (https://lucide.dev), ISC license. Do not edit. */
-const RP_ICONS = {"logo":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><line x1=\"6\" x2=\"10\" y1=\"11\" y2=\"11\"/><line x1=\"8\" x2=\"8\" y1=\"9\" y2=\"13\"/><line x1=\"15\" x2=\"15.01\" y1=\"12\" y2=\"12\"/><line x1=\"18\" x2=\"18.01\" y1=\"10\" y2=\"10\"/><path d=\"M17.32 5H6.68a4 4 0 0 0-3.978 3.59l-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258q-.01-.075-.017-.151A4 4 0 0 0 17.32 5\"/></svg>"},"sound-on":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z\"/><path d=\"M16 9a5 5 0 0 1 0 6\"/><path d=\"M19.364 18.364a9 9 0 0 0 0-12.728\"/></svg>"},"sound-low":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z\"/><path d=\"M16 9a5 5 0 0 1 0 6\"/></svg>"},"sound-off":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M11 4.702a.7.7 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.7.7 0 0 0 11 19.298z\"/><path d=\"m16.5 14.5 5-5\"/><path d=\"m16.5 9.5 5 5\"/></svg>"},"sound-none":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z\"/></svg>"},"prev":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z\"/><path d=\"M3 20V4\"/></svg>"},"play":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\"/></svg>"},"pause":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><rect x=\"14\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\"/><rect x=\"5\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\"/></svg>"},"next":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M21 4v16\"/><path d=\"M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z\"/></svg>"},"gamepad":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><line x1=\"6\" x2=\"10\" y1=\"11\" y2=\"11\"/><line x1=\"8\" x2=\"8\" y1=\"9\" y2=\"13\"/><line x1=\"15\" x2=\"15.01\" y1=\"12\" y2=\"12\"/><line x1=\"18\" x2=\"18.01\" y1=\"10\" y2=\"10\"/><path d=\"M17.32 5H6.68a4 4 0 0 0-3.978 3.59l-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258q-.01-.075-.017-.151A4 4 0 0 0 17.32 5\"/></svg>"},"stats":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2\"/></svg>"},"screenshot":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z\"/><circle cx=\"12\" cy=\"13\" r=\"3\"/></svg>"},"record":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"12\" cy=\"12\" r=\"10\"/></svg>"},"record-stop":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/></svg>"},"clipboard":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\"/><path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\"/></svg>"},"file":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M12 3v12\"/><path d=\"m17 8-5-5-5 5\"/><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/></svg>"},"edit":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\"/><path d=\"m15 5 4 4\"/></svg>"},"mouselook":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><line x1=\"22\" x2=\"18\" y1=\"12\" y2=\"12\"/><line x1=\"6\" x2=\"2\" y1=\"12\" y2=\"12\"/><line x1=\"12\" x2=\"12\" y1=\"6\" y2=\"2\"/><line x1=\"12\" x2=\"12\" y1=\"22\" y2=\"18\"/></svg>"},"rotate":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/></svg>"},"pip":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4\"/><rect width=\"10\" height=\"7\" x=\"12\" y=\"13\" rx=\"2\"/></svg>"},"lowlatency":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z\"/></svg>"},"root":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\"/></svg>"},"desktop":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\"/><line x1=\"8\" x2=\"16\" y1=\"21\" y2=\"21\"/><line x1=\"12\" x2=\"12\" y1=\"17\" y2=\"21\"/></svg>"},"phone":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><rect x=\"6\" y=\"2\" width=\"12\" height=\"20\" rx=\"2\" ry=\"2\"/><path d=\"M12 18h.01\"/></svg>"},"cursor-show":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M13.97 15.76a3 3 0 0 1 1.8-1.8l5.71-2.08a1 1 0 0 0-.1-1.8l-17-7a1 1 0 0 0-1.3 1.3l7 17a1 1 0 0 0 1.86-.04z\"/></svg>"},"cursor-hide":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M2.034 2.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.944L8.204 7.545a1 1 0 0 0-.66.66l-1.066 3.443a.5.5 0 0 1-.944.033z\"/><circle cx=\"16\" cy=\"16\" r=\"6\"/><path d=\"m11.8 11.8 8.4 8.4\"/></svg>"},"blackout-on":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401\"/></svg>"},"blackout-off":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2\"/><path d=\"M12 20v2\"/><path d=\"m4.93 4.93 1.41 1.41\"/><path d=\"m17.66 17.66 1.41 1.41\"/><path d=\"M2 12h2\"/><path d=\"M20 12h2\"/><path d=\"m6.34 17.66-1.41 1.41\"/><path d=\"m19.07 4.93-1.41 1.41\"/></svg>"},"fullscreen":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M8 3H5a2 2 0 0 0-2 2v3\"/><path d=\"M21 8V5a2 2 0 0 0-2-2h-3\"/><path d=\"M3 16v3a2 2 0 0 0 2 2h3\"/><path d=\"M16 21h3a2 2 0 0 0 2-2v-3\"/></svg>"},"fullscreen-exit":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M8 3v3a2 2 0 0 1-2 2H3\"/><path d=\"M21 8h-3a2 2 0 0 1-2-2V3\"/><path d=\"M3 16h3a2 2 0 0 1 2 2v3\"/><path d=\"M16 21v-3a2 2 0 0 1 2-2h3\"/></svg>"},"disconnect":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M12 2v10\"/><path d=\"M18.4 6.6a9 9 0 1 1-12.77.04\"/></svg>"},"settings":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/></svg>"},"close":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/></svg>"},"wired":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M12 22v-5\"/><path d=\"M15 8V2\"/><path d=\"M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z\"/><path d=\"M9 8V2\"/></svg>"},"folder":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/></svg>"},"fit":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m15 15 6 6m-6-6v4.8m0-4.8h4.8\"/><path d=\"M9 19.8V15m0 0H4.2M9 15l-6 6\"/><path d=\"M15 4.2V9m0 0h4.8M15 9l6-6\"/><path d=\"M9 4.2V9m0 0H4.2M9 9 3 3\"/></svg>"},"fill":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m15 15 6 6\"/><path d=\"m15 9 6-6\"/><path d=\"M21 16v5h-5\"/><path d=\"M21 8V3h-5\"/><path d=\"M3 16v5h5\"/><path d=\"m3 21 6-6\"/><path d=\"M3 8V3h5\"/><path d=\"M9 9 3 3\"/></svg>"},"stretch":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M11 19H5v-6\"/><path d=\"M13 5h6v6\"/><path d=\"M19 5 5 19\"/></svg>"},"more":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"19\" cy=\"12\" r=\"1\"/><circle cx=\"5\" cy=\"12\" r=\"1\"/></svg>"},"badge":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m12 14 4-4\"/><path d=\"M3.34 19a10 10 0 1 1 17.32 0\"/></svg>"},"chevron-down":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m6 9 6 6 6-6\"/></svg>"},"keyboard":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M10 8h.01\"/><path d=\"M12 12h.01\"/><path d=\"M14 8h.01\"/><path d=\"M16 12h.01\"/><path d=\"M18 8h.01\"/><path d=\"M6 8h.01\"/><path d=\"M7 16h10\"/><path d=\"M8 12h.01\"/><rect width=\"20\" height=\"16\" x=\"2\" y=\"4\" rx=\"2\"/></svg>"},"touchreset":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/><path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/><path d=\"M8 16H3v5\"/></svg>"}};
+const RP_ICONS = {"logo":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><line x1=\"6\" x2=\"10\" y1=\"11\" y2=\"11\"/><line x1=\"8\" x2=\"8\" y1=\"9\" y2=\"13\"/><line x1=\"15\" x2=\"15.01\" y1=\"12\" y2=\"12\"/><line x1=\"18\" x2=\"18.01\" y1=\"10\" y2=\"10\"/><path d=\"M17.32 5H6.68a4 4 0 0 0-3.978 3.59l-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258q-.01-.075-.017-.151A4 4 0 0 0 17.32 5\"/></svg>"},"sound-on":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z\"/><path d=\"M16 9a5 5 0 0 1 0 6\"/><path d=\"M19.364 18.364a9 9 0 0 0 0-12.728\"/></svg>"},"sound-low":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z\"/><path d=\"M16 9a5 5 0 0 1 0 6\"/></svg>"},"sound-off":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M11 4.702a.7.7 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.7.7 0 0 0 11 19.298z\"/><path d=\"m16.5 14.5 5-5\"/><path d=\"m16.5 9.5 5 5\"/></svg>"},"sound-none":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z\"/></svg>"},"prev":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z\"/><path d=\"M3 20V4\"/></svg>"},"play":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\"/></svg>"},"pause":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><rect x=\"14\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\"/><rect x=\"5\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\"/></svg>"},"next":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M21 4v16\"/><path d=\"M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z\"/></svg>"},"gamepad":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><line x1=\"6\" x2=\"10\" y1=\"11\" y2=\"11\"/><line x1=\"8\" x2=\"8\" y1=\"9\" y2=\"13\"/><line x1=\"15\" x2=\"15.01\" y1=\"12\" y2=\"12\"/><line x1=\"18\" x2=\"18.01\" y1=\"10\" y2=\"10\"/><path d=\"M17.32 5H6.68a4 4 0 0 0-3.978 3.59l-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258q-.01-.075-.017-.151A4 4 0 0 0 17.32 5\"/></svg>"},"stats":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2\"/></svg>"},"screenshot":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z\"/><circle cx=\"12\" cy=\"13\" r=\"3\"/></svg>"},"record":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"12\" cy=\"12\" r=\"10\"/></svg>"},"record-stop":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/></svg>"},"clipboard":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\"/><path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\"/></svg>"},"file":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M12 3v12\"/><path d=\"m17 8-5-5-5 5\"/><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/></svg>"},"edit":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\"/><path d=\"m15 5 4 4\"/></svg>"},"mouselook":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><line x1=\"22\" x2=\"18\" y1=\"12\" y2=\"12\"/><line x1=\"6\" x2=\"2\" y1=\"12\" y2=\"12\"/><line x1=\"12\" x2=\"12\" y1=\"6\" y2=\"2\"/><line x1=\"12\" x2=\"12\" y1=\"22\" y2=\"18\"/></svg>"},"rotate":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/></svg>"},"pip":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4\"/><rect width=\"10\" height=\"7\" x=\"12\" y=\"13\" rx=\"2\"/></svg>"},"lowlatency":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z\"/></svg>"},"root":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\"/></svg>"},"desktop":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\"/><line x1=\"8\" x2=\"16\" y1=\"21\" y2=\"21\"/><line x1=\"12\" x2=\"12\" y1=\"17\" y2=\"21\"/></svg>"},"phone":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><rect x=\"6\" y=\"2\" width=\"12\" height=\"20\" rx=\"2\" ry=\"2\"/><path d=\"M12 18h.01\"/></svg>"},"cursor-show":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M13.97 15.76a3 3 0 0 1 1.8-1.8l5.71-2.08a1 1 0 0 0-.1-1.8l-17-7a1 1 0 0 0-1.3 1.3l7 17a1 1 0 0 0 1.86-.04z\"/></svg>"},"cursor-hide":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M2.034 2.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.944L8.204 7.545a1 1 0 0 0-.66.66l-1.066 3.443a.5.5 0 0 1-.944.033z\"/><circle cx=\"16\" cy=\"16\" r=\"6\"/><path d=\"m11.8 11.8 8.4 8.4\"/></svg>"},"blackout-on":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401\"/></svg>"},"blackout-off":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2\"/><path d=\"M12 20v2\"/><path d=\"m4.93 4.93 1.41 1.41\"/><path d=\"m17.66 17.66 1.41 1.41\"/><path d=\"M2 12h2\"/><path d=\"M20 12h2\"/><path d=\"m6.34 17.66-1.41 1.41\"/><path d=\"m19.07 4.93-1.41 1.41\"/></svg>"},"fullscreen":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M8 3H5a2 2 0 0 0-2 2v3\"/><path d=\"M21 8V5a2 2 0 0 0-2-2h-3\"/><path d=\"M3 16v3a2 2 0 0 0 2 2h3\"/><path d=\"M16 21h3a2 2 0 0 0 2-2v-3\"/></svg>"},"fullscreen-exit":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M8 3v3a2 2 0 0 1-2 2H3\"/><path d=\"M21 8h-3a2 2 0 0 1-2-2V3\"/><path d=\"M3 16h3a2 2 0 0 1 2 2v3\"/><path d=\"M16 21v-3a2 2 0 0 1 2-2h3\"/></svg>"},"disconnect":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M12 2v10\"/><path d=\"M18.4 6.6a9 9 0 1 1-12.77.04\"/></svg>"},"settings":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/></svg>"},"close":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/></svg>"},"wired":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M12 22v-5\"/><path d=\"M15 8V2\"/><path d=\"M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z\"/><path d=\"M9 8V2\"/></svg>"},"folder":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/></svg>"},"fit":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m15 15 6 6m-6-6v4.8m0-4.8h4.8\"/><path d=\"M9 19.8V15m0 0H4.2M9 15l-6 6\"/><path d=\"M15 4.2V9m0 0h4.8M15 9l6-6\"/><path d=\"M9 4.2V9m0 0H4.2M9 9 3 3\"/></svg>"},"fill":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m15 15 6 6\"/><path d=\"m15 9 6-6\"/><path d=\"M21 16v5h-5\"/><path d=\"M21 8V3h-5\"/><path d=\"M3 16v5h5\"/><path d=\"m3 21 6-6\"/><path d=\"M3 8V3h5\"/><path d=\"M9 9 3 3\"/></svg>"},"stretch":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M11 19H5v-6\"/><path d=\"M13 5h6v6\"/><path d=\"M19 5 5 19\"/></svg>"},"more":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"19\" cy=\"12\" r=\"1\"/><circle cx=\"5\" cy=\"12\" r=\"1\"/></svg>"},"badge":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m12 14 4-4\"/><path d=\"M3.34 19a10 10 0 1 1 17.32 0\"/></svg>"},"chevron-down":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m6 9 6 6 6-6\"/></svg>"},"keyboard":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M10 8h.01\"/><path d=\"M12 12h.01\"/><path d=\"M14 8h.01\"/><path d=\"M16 12h.01\"/><path d=\"M18 8h.01\"/><path d=\"M6 8h.01\"/><path d=\"M7 16h10\"/><path d=\"M8 12h.01\"/><rect width=\"20\" height=\"16\" x=\"2\" y=\"4\" rx=\"2\"/></svg>"},"touchreset":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/><path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/><path d=\"M8 16H3v5\"/></svg>"},"apps":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><rect width=\"7\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"14\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\"/></svg>"},"help":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3\"/><path d=\"M12 17h.01\"/></svg>"},"heat":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z\"/></svg>"},"prefs":{"kind":"svg","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><line x1=\"21\" x2=\"14\" y1=\"4\" y2=\"4\"/><line x1=\"10\" x2=\"3\" y1=\"4\" y2=\"4\"/><line x1=\"21\" x2=\"12\" y1=\"12\" y2=\"12\"/><line x1=\"8\" x2=\"3\" y1=\"12\" y2=\"12\"/><line x1=\"21\" x2=\"16\" y1=\"20\" y2=\"20\"/><line x1=\"12\" x2=\"3\" y1=\"20\" y2=\"20\"/><line x1=\"14\" x2=\"14\" y1=\"2\" y2=\"6\"/><line x1=\"8\" x2=\"8\" y1=\"10\" y2=\"14\"/><line x1=\"16\" x2=\"16\" y1=\"18\" y2=\"22\"/></svg>"}};
 </script>
 <script>'use strict';
 /* RemotePlay web client. See ../PROTOCOL.md for the wire contract. */
 /* ---- Release constants (edit here) ---- */
-const APP_VERSION = '1.5.2';
-const APK_URL = 'https://gofile.io/d/ByISL3QN'; // APK 1.6.3
+const APP_VERSION = '1.6.0';
+const APK_URL = 'https://gofile.io/d/1A51pEE5'; // APK 1.7.0
 const WAIT_PHONE_MS = 60000, WAIT_APPROVE_MS = 35000, WAIT_MEDIA_MS = 25000;
 const $ = id => document.getElementById(id);
 const dbg = (...a) => { if (/[?&]debug\b/.test(location.search)) console.log('[RemotePlay]', ...a); };
@@ -2729,6 +2816,29 @@ if (params.get('ws')) { settings.ws = params.get('ws'); settings.sig = 'own'; }
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const rnd = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, '0')).join('');
 const randCode = () => String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+
+/* ---- 1.6.0 preferences (Settings panel), persisted as rp.prefs. Defaults = the 1.5.x behavior. ---- */
+const PREF_KEYS = { rotate: 'KeyR', blackout: 'KeyB', pip: 'KeyP', mute: 'KeyM', lock: 'Backquote' };
+const PREF_DEFAULTS = { theme: 'dark', accent: '', keys: PREF_KEYS, lookSens: 1, joyDead: 0.15, joySens: 1, ctlOpacity: 1, ctlSize: 1, autoConnect: false };
+const ACCENTS = ['#4d8dff', '#3fcf8e', '#ff8a3d', '#e05bd8', '#f2c94c', '#ef5b5b'];
+const BINDABLE = /^(Key[A-Z]|Digit[0-9]|Backquote|Minus|Equal|BracketLeft|BracketRight|Semicolon|Quote|Comma|Period|Backslash)$/; // Slash is the help key
+function loadPrefs() {
+  const p = store.get('prefs', {}) || {}, d = PREF_DEFAULTS;
+  const num = (v, def, a, b) => (v === null || v === '' || typeof v === 'boolean' || !Number.isFinite(+v)) ? def : clamp(+v, a, b);
+  const keys = Object.assign({}, d.keys);
+  if (p.keys && typeof p.keys === 'object') for (const k of Object.keys(keys)) if (typeof p.keys[k] === 'string' && BINDABLE.test(p.keys[k])) keys[k] = p.keys[k];
+  const vals = Object.values(keys); if (new Set(vals).size !== vals.length) Object.assign(keys, d.keys); // a stored duplicate falls back to the defaults
+  return {
+    theme: ['dark', 'light', 'auto'].includes(p.theme) ? p.theme : d.theme,
+    accent: p.accent === 'phone' || /^#[0-9a-f]{6}$/i.test(p.accent || '') ? p.accent : '',
+    keys, lookSens: num(p.lookSens, 1, 0.2, 4), joyDead: num(p.joyDead, 0.15, 0, 0.5), joySens: num(p.joySens, 1, 0.5, 2),
+    ctlOpacity: num(p.ctlOpacity, 1, 0.2, 1), ctlSize: num(p.ctlSize, 1, 0.6, 1.6), autoConnect: p.autoConnect === true,
+  };
+}
+const prefs = loadPrefs();
+const PUNCT = { Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Backslash: '\\', Slash: '/' };
+const scLabel = code => PUNCT[code] || String(code || '').replace(/^Key|^Digit/, '') || '?';
+function savePrefs() { store.set('prefs', prefs); }
 
 /** Stable 16-hex browser id, persisted so the phone can "Allow & remember" this browser. */
 function browserId() {
@@ -2976,7 +3086,7 @@ function applyRotation() {
   surf.style.top = ((sh - boxH) / 2) + 'px';
   surf.style.margin = '0';
   const btn = $('bRot');
-  if (btn) { const rv = $('rotVal'); if (rv) rv.textContent = rot + '°'; btn.title = 'Rotate view (' + shortcutHint() + 'R) — ' + rot + '° clockwise (orientation ' + (S.orient || 'auto') + ' + manual). Does not change the stream.'; }
+  if (btn) { const rv = $('rotVal'); if (rv) rv.textContent = rot + '°'; btn.title = 'Rotate view (' + shortcutHint() + scLabel(prefs.keys.rotate) + ') — ' + rot + '° clockwise (orientation ' + (S.orient || 'auto') + ' + manual). Does not change the stream.'; }
   rectCache = null;
   positionLayer();
   if (S.pipWin && !S.pipWin.closed) sizePipWindow();
@@ -3060,7 +3170,7 @@ function setRootCaps(caps) {
     refresh: 'Refresh capture', perf: 'Performance governor (disable thermal throttle)',
     injectinput: 'Root input injection (lower latency)', uinputpad: 'Virtual gamepad',
     nodoze: 'Keep the phone awake', stayon: 'Keep the screen on',
-    dex: 'Desktop mode (DeX)',
+    dex: 'Desktop mode (DeX)', match: 'Match viewer screen', bypass: 'Bypass charging (power the phone directly)',
   };
   S.rootOpts = caps && caps.root && Array.isArray(caps.rootOpts) ? caps.rootOpts.filter(o => o && o.id).map(o => ({ id: String(o.id), label: String(o.label || ROOT_LABELS[o.id] || o.id), on: !!o.on })) : [];
 
@@ -3080,7 +3190,7 @@ function rootSet(id, on, fromBlackout) {
   const o = S.rootOpts.find(x => x.id === id); if (!o) return;
   o.pending = true; renderRoot();
   const slow = isHidRoot(o);
-  ackedSend('root:' + id, { t: 'root', id, on: !!on }, { ms: slow ? 12000 : 1500, tries: slow ? 1 : 2, onFail: () => {
+  ackedSend('root:' + id, Object.assign({ t: 'root', id, on: !!on }, id === 'match' ? viewerSize() : {}), { ms: slow ? 12000 : 1500, tries: slow ? 1 : 2, onFail: () => {
     if (!o.pending) return; o.pending = false; renderRoot();
     if (id === 'screenoff') { sendInput({ t: 'blackout', on: !!on }); setBlackoutUi(!!on); } else toast('No reply from the phone for "' + o.label + '"' + (slow ? '' : ' (tried twice)'), 4000);
   } });
@@ -3093,7 +3203,10 @@ function onRootReply(m) {
   if (m.ok === false) {
     toast('Root: ' + (o.label) + ' failed' + (m.err ? ' — ' + m.err : ''), 4000);
     if (m.id === 'screenoff') { sendInput({ t: 'blackout', on: !!m.on }); setBlackoutUi(!!m.on); } // fallback to the normal blackout
-  } else { o.on = m.on != null ? !!m.on : o.on; if (m.id === 'screenoff') setBlackoutUi(o.on); }
+  } else {
+    o.on = m.on != null ? !!m.on : o.on; if (m.id === 'screenoff') setBlackoutUi(o.on);
+    if (m.id === 'bypass') toast(m.err ? 'Bypass charging off: ' + m.err : !o.on ? 'Bypass charging off' : m.verified ? 'Bypass charging on' + (m.method ? ' (' + m.method + ')' : '') : m.plugged === false ? 'Bypass charging armed: plug in the charger' : 'Bypass charging on (not verified yet)', 3500);
+  }
   renderRoot();
 }
 function setBlackoutUi(on) { S.blackout = !!on; const btn = $('bBlack'); btn.classList.toggle('on', S.blackout); btnIcon('bBlack', S.blackout ? 'blackout-off' : 'blackout-on'); }
@@ -3105,11 +3218,14 @@ const shortcutHint = () => pcMode() ? 'Ctrl+Alt+' : 'Alt+';
 function refreshShortcutTitles() {
   const a = shortcutHint();
   const set = (id, t) => { const el = $(id); if (el) el.title = t; };
-  set('bAudio', 'Phone sound (' + a + 'M)');
-  set('bLock', 'Pointer-lock camera (' + a + '`)');
-  set('bPip', 'Pop out picture-in-picture (' + a + 'P)');
-  set('bBlack', S.blackout ? 'Phone screen is blacked out — click or press ' + a + 'B to restore' : 'Blackout phone screen (' + a + 'B)');
-  document.querySelectorAll('kbd[data-k]').forEach(k => { k.textContent = a + k.dataset.k; });
+  const k = act => a + scLabel(prefs.keys[act]);
+  set('bAudio', 'Phone sound (' + k('mute') + ')');
+  set('bLock', 'Pointer-lock camera (' + k('lock') + ')');
+  set('bPip', 'Pop out picture-in-picture (' + k('pip') + ')');
+  set('bBlack', S.blackout ? 'Phone screen is blacked out — click or press ' + k('blackout') + ' to restore' : 'Blackout phone screen (' + k('blackout') + ')');
+  set('bRot', 'Rotate view (' + k('rotate') + ')');
+  const KBD_ACT = { R: 'rotate', P: 'pip', B: 'blackout', M: 'mute', '`': 'lock' };
+  document.querySelectorAll('kbd[data-k]').forEach(el => { const act = KBD_ACT[el.dataset.k]; el.textContent = act ? k(act) : a + el.dataset.k; });
 }
 function showDesktopBtn() {
   const b = $('bDesk');
@@ -3854,16 +3970,27 @@ function onPhoneMsgInner(m) {
     setRootCaps(m.caps);
     setDesktopCaps(m.caps);
     setHidCaps(m.caps);
+    setQolCaps(m.caps, m);
   } else if (m.t === 'input' || m.t === 'hid') {
     onInputReply(m);
   } else if (m.t === 'apps' || m.t === 'launch' || m.t === 'fg' || m.t === 'orientation') {
-    if (m.t === 'fg') { S.fg = m.pkg || null; S.fgLabel = m.label || null; } // launcher / per-app UI is not built yet; the messages are accepted and ignored
+    if (m.t === 'fg') { S.fg = m.pkg || null; S.fgLabel = m.label || null; S.profFg = S.fg; if (!$('appsPanel').hidden) renderApps(); if (!$('profPanel').hidden) renderProfiles(); }
+    else if (m.t === 'apps') onAppsMsg(m);
+    else if (m.t === 'launch') onLaunchReply(m);
+  } else if (m.t === 'heat') {
+    onHeatReply(m);
+  } else if (m.t === 'profiles') {
+    onProfilesMsg(m);
+  } else if (m.t === 'profile') {
+    onProfileEvent(m);
   } else if (m.t === 'quality') {
     applyQualityReply(m);
   } else if (m.t === 'touchreset') {
     updateTouchChip(m.touch); toast(m.ok === false ? 'Touch reset failed' + (m.touch === 'dead' ? ': enable the accessibility service' : '') : 'Touch reset', 3000);
   } else if (m.t === 'stats') {
     Object.assign(S.phone, m);
+    if (m.heat && typeof m.heat === 'object') { if (m.heat.mode != null && S.heatModes.length) syncHeatUi(String(m.heat.mode)); }
+    updatePowerHeat(m);
     applyPhoneSize(m);
     updateStatsBadge();
     const temp = m.tempC != null ? +m.tempC : (m.temp != null ? +m.temp : null);
@@ -3964,6 +4091,10 @@ function updateStatsBadge() {
   const ol = $('oPhoneLat'); if (ol) ol.textContent = pl && pl.total != null ? f1(pl.total) + ' ms' : '–';
   if (codec) parts.push(String(codec).replace('video/', '') + (ph.enc ? ' (' + ph.enc + ')' : ''));
   if (dropped) parts.push(dropped + ' dropped');
+  const hz = ph.heat && typeof ph.heat === 'object' ? ph.heat : null;
+  const tc = hz && hz.tempC != null ? +hz.tempC : ph.tempC != null ? +ph.tempC : (ph.temp != null ? +ph.temp : NaN); // APK battery temperature, when reported
+  if (Number.isFinite(tc) && tc > 0) parts.push(Math.round(tc) + '°C' + (hz && +hz.step > 0 ? ' heat ' + hz.step : ''));
+  if (ph.power && ph.power.bypass === 'on') parts.push('bypass');
   const pb = $('perfBadge'); if (pb) pb.textContent = parts.join(' · ') || '–';
 }
 async function pollStats() {
@@ -4096,6 +4227,7 @@ function teardown(keepUi) {
   S.mode = null; onPhoneMsg.warned = false; S.audioAvailable = true; hideSoundPrompt(); hideAudioNote(); video.muted = true;
   $('vlayer').hidden = true; S.edit = false; S.rot = 0; S.vw = 0; S.vh = 0; S.phoneRot = null; S.blackout = false; closePip(true);
   clearTimeout(S.deskT); clearTimeout(S.deskResizeT); S.desktop = S.desktopWant = S.desktopPending = false; S.desktopCap = FORCE_DESKTOP; S.prevOrient = null; S.deskReq = null; S.displayW = S.displayH = 0; S.deskDpi = 0; S.mouseBtns.clear(); S.pendingMouse = S.pendingRel = null;
+  resetQolCaps();
   const ed = $('bEdit'); if (ed) ed.hidden = false;
   refreshDesktopUi(); syncKeyboardLock();
   applyRotation(); setBlackout(false, { fromPhone: true }); { const b = $('bHid'); if (b) b.classList.remove('on'); }
@@ -4164,20 +4296,24 @@ function qualityMessage(o) {
   else if (sel === '1080') { res = 1080; preset = 'hd'; fps = 60; }
   else if (sel === '1440') { res = 1440; preset = 'qhd'; fps = 60; }
   else if (sel === 'native') { res = 0; preset = 'max'; fps = 60; }
+  else if (sel === 'manual') { const q = o.mq || {}; res = Number.isFinite(+q.res) ? +q.res : 1080; preset = undefined; fps = +q.fps || 60; } // §15.5: explicit fields only
   else { res = 1080; preset = 'smooth120'; fps = 120; } // smooth120
-  if (userFps) fps = userFps;
+  if (userFps && sel !== 'manual') fps = userFps;
   // APK 1.4.2+ (PROTOCOL 10.4): preset hd|qhd|smooth120|max + width (short side, 0 = native) + fps + maxKbps + mode. Without a user cap the
   // phone's ceiling follows the link (USB 50 / LAN 30 / hotspot 20 / internet 15 Mbps), so no bitrate is sent in Auto.
   const m = { t: 'quality', preset, fps, res, width: res, mode: o.lowLat ? 'lowlat' : 'smooth', latency: o.lowLat ? 'low' : 'smooth', wired: !!o.wired };
   if (o.mbps > 0) { m.maxKbps = Math.round(o.mbps * 1000); m.bitrate = m.maxKbps * 1000; }
+  if (sel === 'manual' && o.mq && +o.mq.mbps > 0) { m.maxKbps = Math.round(+o.mq.mbps * 1000); m.bitrate = m.maxKbps * 1000; } // bps (≥100000 = bps on the phone)
   if (o.lowLat) m.touchSmooth = 'off'; // low latency: the phone plays touch back immediately (no resampling delay); see PROTOCOL.md 10.4
+  if (o.vw > 0 && o.vh > 0) { m.vw = Math.round(o.vw); m.vh = Math.round(o.vh); } // APK 1.6.6 §14d: viewer window shape (CSS px) for Match viewer screen
   if (sel === 'auto') m.auto = true; // APK 1.6.2+: do not let a saved per-game profile override Auto
   if (sel === 'auto' || o.lowLat) m.remember = false; // do not save Auto / low-latency as a per-game profile
   return m;
 }
 function sendQuality() {
   if (S.mode !== 'rtc') return;
-  const qm = qualityMessage({ sel: $('bQuality').value, fps: +$('bFps').value, fpsUser: S.fpsUser, mbps: +$('bBitrate').value, wired: isWired(), res: +$('bRes').value, preset: $('bPreset').value, lowLat: S.lowLat || (PROFILES[S.profile] || {}).lowDelay, weak: !!S.weakDecode });
+  const qm = qualityMessage({ sel: $('bQuality').value, fps: +$('bFps').value, fpsUser: S.fpsUser, mbps: +$('bBitrate').value, wired: isWired(), res: +$('bRes').value, preset: $('bPreset').value, lowLat: S.lowLat || (PROFILES[S.profile] || {}).lowDelay, weak: !!S.weakDecode, mq: manualQ, ...viewerSize() });
+  S.lastVq = qm.vw / qm.vh;
   // Leaving low latency: put the phone's touch smoothing back, but only if this browser turned it off (never override the phone's own setting).
   if (qm.touchSmooth === 'off') store.set('touchOff', true); else if (store.get('touchOff', false)) { if (!(S.phone && S.phone.lat)) qm.touchSmooth = 'normal'; store.set('touchOff', false); } // APK 1.6+ (reports stats.lat) already defaults to off: nothing to restore
   sendInput(qm);
@@ -4492,7 +4628,7 @@ function lookEnd(c) { const s = RS(c); if (s.on) { touch('up', s.ix != null ? s.
 function lookMove(dx, dy) {
   const c = lookCtrl(); if (!c || S.edit || ptrOf('look', c)) return; const s = RS(c); // a finger owns the camera: mouse-look / pad stay out
   if (!s.on) { if (performance.now() < (s.hold || 0)) return; lookStart(c); }
-  const r = contentRect(), k = c.sens || 1.4;
+  const r = contentRect(), k = (c.sens || 1.4) * (prefs.lookSens || 1); // per-camera sensitivity × Settings → Mouse-look sensitivity
   const dvx = dx * k / (r.width || 1), dvy = dy * k / (r.height || 1);
   let px, py;
   switch (effectiveRot()) {
@@ -4559,7 +4695,18 @@ function inSiteField(el) {
 }
 // Site shortcuts are Alt+key only (ChromeOS does not reserve Alt+R/P/M/B/`; Shift+Alt+M and Search+Alt+M are OS-level, which we don't use).
 // In Desktop mode they become Ctrl+Alt+key so Alt+letter reaches the desktop.
-const SITE_SHORTCUTS = { KeyR: cycleRot, KeyB: toggleBlackout, KeyP: togglePip, KeyM: toggleAudio, Backquote: toggleLock };
+// 1.6.0: the keys are rebindable in Settings (prefs.keys); SITE_SHORTCUTS keeps the code -> action shape.
+const SHORTCUT_ACTIONS = {
+  rotate: { label: 'Rotate view', fn: () => cycleRot() }, blackout: { label: 'Blackout phone screen', fn: () => toggleBlackout() },
+  pip: { label: 'Picture-in-picture', fn: () => togglePip() }, mute: { label: 'Phone sound', fn: () => toggleAudio() }, lock: { label: 'Mouse look', fn: () => toggleLock() },
+};
+const SITE_SHORTCUTS = {};
+function rebuildShortcuts() {
+  for (const k of Object.keys(SITE_SHORTCUTS)) delete SITE_SHORTCUTS[k];
+  for (const [a, code] of Object.entries(prefs.keys)) if (SHORTCUT_ACTIONS[a]) SITE_SHORTCUTS[code] = SHORTCUT_ACTIONS[a].fn;
+}
+rebuildShortcuts();
+
 const shortcutMod = e => pcMode() ? (e.altKey && e.ctrlKey && !e.metaKey && !e.shiftKey) : (e.altKey && !e.ctrlKey && !e.metaKey);
 const isSiteShortcut = e => shortcutMod(e) && !!SITE_SHORTCUTS[e.code];
 function sendKey(a, e) {
@@ -4571,7 +4718,7 @@ function sendKey(a, e) {
   if (a === 'down') S.pressed.add(e.code); else S.pressed.delete(e.code);
 }
 window.addEventListener('keydown', e => {
-  if (inSiteField(e.target) || $('dlg').open) return;
+  if (inSiteField(e.target) || $('dlg').open || ($('prefs') && $('prefs').open) || ($('help') && $('help').open)) return;
   if (S.assign) { // "press a key" for a tap button
     e.preventDefault(); const c = S.assign; S.assign = null;
     if (e.code !== 'Escape') { if (!c.label || c.label === keyLabel(c.code)) c.label = keyLabel(e.code); c.code = e.code; saveMaps(); renderLayout(); }
@@ -4584,7 +4731,8 @@ window.addEventListener('keydown', e => {
   }
   if (S.edit && S.sel && (e.key === 'Delete' || e.key === 'Backspace') && !e.altKey) { e.preventDefault(); return delSel(); }
   if (['F5', 'F11', 'F12'].includes(e.key) || (e.ctrlKey && e.shiftKey && /^[IJC]$/i.test(e.key))) return;
-  if (!S.mode) return;
+  if (!S.mode) { if (e.key === '?' && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); toggleHelp(); } return; }
+  if (shortcutMod(e) && e.code === 'Slash') { e.preventDefault(); if (!e.repeat) toggleHelp(); return; }
   if (isSiteShortcut(e)) { e.preventDefault(); if (!e.repeat) SITE_SHORTCUTS[e.code](); return; }
   if (S.edit) return;
   if (e.key === 'Escape' && !(pcMode() && isFs())) return; // browser exits pointer lock / fullscreen (Keyboard Lock captures Esc in fullscreen Desktop mode)
@@ -4632,7 +4780,13 @@ function joyRadii(c, vw, vh) {
   const rH = clamp(Number.isFinite(+c.r) ? +c.r : 0.11, 0.03, 0.4);
   return { rx: rH * (vh || 1) / (vw || 1), ry: rH };
 }
-function joyVec(c) {
+function joyVec(c) { // Settings → Joystick sensitivity scales the deflection (capped at full)
+  const v = joyVecRaw(c), k = prefs.joySens || 1;
+  if (k === 1 || (!v.x && !v.y)) return v;
+  let x = v.x * k, y = v.y * k; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
+  return { x, y };
+}
+function joyVecRaw(c) {
   const s = RS(c); if (s.mouse) return s.mouse;
   if (s.pad && (s.pad.x || s.pad.y)) return s.pad;
   const w = c.wasd !== false, a = !!c.arrows, k = (k1, k2) => (w && heldKeys.has(k1)) || (a && heldKeys.has(k2));
@@ -4857,7 +5011,7 @@ new ResizeObserver(() => applyRotation()).observe($('stage')); video.addEventLis
 const pad = { buttons: new Array(17).fill(0), axes: [0, 0, 0, 0], last: '', vb: new Set(), vax: [0, 0, 0, 0], real: false };
 const PAD_DEAD = 0.15;
 const padToTouchOn = () => !!(layout && layout.padToTouch);
-function deadStick(x, y, dead = PAD_DEAD) {
+function deadStick(x, y, dead = (Number.isFinite(prefs.joyDead) ? prefs.joyDead : PAD_DEAD)) {
   x = +x || 0; y = +y || 0;
   const m = Math.hypot(x, y);
   if (m < dead) return { x: 0, y: 0 };
@@ -4997,7 +5151,7 @@ $('bProfile').onchange = e => applyProfile(e.target.value);
 function saveDevice(d) {
   const list = store.get('devices', []);
   const i = list.findIndex(x => deviceKey(x) === deviceKey(d));
-  const rec = Object.assign({ ts: Date.now(), profile: S.profile, rot: S.rot, orient: S.orient }, i >= 0 ? list[i] : {}, d, { rot: S.rot, orient: S.orient });
+  const rec = Object.assign({ ts: Date.now(), profile: S.profile, rot: S.rot, orient: S.orient }, i >= 0 ? list[i] : {}, d, { rot: S.rot, orient: S.orient, last: Date.now() });
   if (i >= 0) list[i] = rec; else list.unshift(rec); store.set('devices', list.slice(0, 12));
 }
 function renderDevices() {
@@ -5248,7 +5402,7 @@ if ($('diagCopy')) $('diagCopy').onclick = async () => {
   const q = $('bQuality'), m = $('bBitrate'); if (!q || !m) return;
   q.value = store.get('qsel', 'auto'); if (q.value !== store.get('qsel', 'auto')) q.value = 'auto';
   m.value = String(store.get('mbps', 0)); if (m.value !== String(store.get('mbps', 0))) m.value = '0';
-  q.onchange = () => { store.set('qsel', q.value); S.fpsUser = false; sendQuality(); };
+  q.onchange = () => { store.set('qsel', q.value); S.fpsUser = false; syncManualUi(); sendQuality(); };
   m.onchange = () => { store.set('mbps', +m.value); sendQuality(); };
   $('bFps').addEventListener('change', () => { S.fpsUser = true; });
 })();
@@ -5266,12 +5420,350 @@ function initRelease() {
   const v = $('ver'); if (v) v.textContent = 'v' + APP_VERSION;
   document.querySelectorAll('[data-apk]').forEach(a => { a.href = APK_URL; a.rel = 'noopener'; });
 }
+/* ---------------- 1.6.0: viewer size for quality (APK §14d) ---------------- */
+function viewerSize() { return { vw: Math.max(1, Math.round(window.innerWidth || screen.width || 1)), vh: Math.max(1, Math.round(window.innerHeight || screen.height || 1)) }; }
+window.addEventListener('resize', () => {
+  clearTimeout(S.vqT);
+  S.vqT = setTimeout(() => { if (S.mode !== 'rtc' || !S.lastVq) return; const v = viewerSize(); if (Math.abs(v.vw / v.vh - S.lastVq) >= 0.02) sendQuality(); }, 700); // phone re-applies at 0.02 aspect change
+});
+
+/* ---------------- 1.6.0: theme, accent, control look ---------------- */
+const mqLight = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
+function applyTheme() {
+  const root = document.documentElement;
+  root.dataset.theme = prefs.theme === 'auto' ? (mqLight && mqLight.matches ? 'light' : 'dark') : prefs.theme;
+  const ac = prefs.accent === 'phone' ? (S.phoneAccent || '') : prefs.accent;
+  if (ac) root.style.setProperty('--ac', ac); else root.style.removeProperty('--ac');
+  root.style.setProperty('--ctl-op', String(prefs.ctlOpacity)); root.style.setProperty('--ctl-scale', String(prefs.ctlSize));
+}
+if (mqLight && mqLight.addEventListener) mqLight.addEventListener('change', () => { if (prefs.theme === 'auto') applyTheme(); });
+
+/* ---------------- 1.6.0: Settings panel ---------------- */
+function setPref(k, v) {
+  if (!(k in PREF_DEFAULTS) || k === 'keys') return;
+  prefs[k] = v; savePrefs();
+  const fresh = loadPrefs(); prefs[k] = fresh[k]; // re-validate (range / enum)
+  applyTheme(); syncPrefsUi();
+}
+function setShortcut(act, code) {
+  if (!SHORTCUT_ACTIONS[act]) return { ok: false, err: 'Unknown action' };
+  if (!BINDABLE.test(code || '')) return { ok: false, err: 'Use a letter, digit or punctuation key' };
+  const other = Object.keys(prefs.keys).find(a => a !== act && prefs.keys[a] === code);
+  if (other) return { ok: false, err: scLabel(code) + ' is already used by ' + SHORTCUT_ACTIONS[other].label };
+  prefs.keys[act] = code; savePrefs(); rebuildShortcuts(); refreshShortcutTitles(); syncPrefsUi();
+  return { ok: true };
+}
+function resetShortcuts() { prefs.keys = Object.assign({}, PREF_KEYS); savePrefs(); rebuildShortcuts(); refreshShortcutTitles(); syncPrefsUi(); }
+function prefKeyMsg(t, err) { const m = $('pKeyMsg'); if (m) { m.textContent = t || ''; m.classList.toggle('err', !!err); } }
+const RANGES = [['pLookSens', 'lookSens', v => (+v).toFixed(1) + '×'], ['pJoyDead', 'joyDead', v => Math.round(v * 100) + '%'], ['pJoySens', 'joySens', v => (+v).toFixed(2) + '×'], ['pCtlOp', 'ctlOpacity', v => Math.round(v * 100) + '%'], ['pCtlSize', 'ctlSize', v => Math.round(v * 100) + '%']];
+function syncPrefsUi() {
+  if (!$('prefs')) return;
+  document.querySelectorAll('#pTheme button').forEach(b => b.classList.toggle('on', b.dataset.v === prefs.theme));
+  const sw = $('pAccent'); sw.innerHTML = '';
+  const add = (val, title, txt) => {
+    const b = document.createElement('button'); b.type = 'button'; b.title = title; b.setAttribute('aria-label', title); b.dataset.v = val;
+    if (txt) { b.className = 'txt'; b.textContent = txt; } else b.style.setProperty('--sw', val || ACCENTS[0]);
+    b.classList.toggle('on', prefs.accent === val); b.onclick = () => setPref('accent', val); sw.appendChild(b);
+  };
+  add('', 'Default blue'); ACCENTS.slice(1).forEach(c => add(c, 'Accent ' + c));
+  if (S.phoneAccent) add('phone', 'Match phone accent', 'Match phone');
+  const mod = shortcutHint(); $('pModHint').textContent = '(' + mod.replace(/\+$/, '') + ' + key)';
+  const box = $('pKeys');
+  if (!S.bindAct) {
+    box.innerHTML = '';
+    Object.entries(SHORTCUT_ACTIONS).forEach(([act, a]) => {
+      const l = document.createElement('span'); l.textContent = a.label;
+      const b = document.createElement('button'); b.type = 'button'; b.dataset.act = act; b.textContent = mod + scLabel(prefs.keys[act]);
+      b.onclick = () => { S.bindAct = act; b.classList.add('wait'); b.textContent = 'Press a key…'; prefKeyMsg('Press the new key (Esc cancels).'); };
+      box.append(l, b);
+    });
+  }
+  for (const [id, k, f] of RANGES) { const el = $(id); if (el) { el.value = prefs[k]; const o = $(id + 'V'); if (o) o.textContent = f(prefs[k]); } }
+  $('pAuto').checked = !!prefs.autoConnect;
+}
+function openPrefs() { S.bindAct = null; prefKeyMsg(''); syncPrefsUi(); if (!$('prefs').open) $('prefs').showModal(); }
+(function initPrefs() {
+  const dlg = $('prefs'); if (!dlg) return;
+  document.querySelectorAll('#pTheme button').forEach(b => { b.onclick = () => setPref('theme', b.dataset.v); });
+  for (const [id, k] of RANGES) { const el = $(id); if (el) el.oninput = () => setPref(k, +el.value); }
+  $('pAuto').onchange = () => setPref('autoConnect', $('pAuto').checked);
+  $('pKeysReset').onclick = () => { S.bindAct = null; resetShortcuts(); prefKeyMsg('Shortcuts reset to the defaults.'); };
+  $('pReset').onclick = () => { S.bindAct = null; Object.assign(prefs, JSON.parse(JSON.stringify(PREF_DEFAULTS))); savePrefs(); rebuildShortcuts(); refreshShortcutTitles(); applyTheme(); syncPrefsUi(); prefKeyMsg('All settings reset.'); };
+  $('pConn').onclick = () => { dlg.close(); $('btnSettings').click(); };
+  dlg.addEventListener('keydown', e => {
+    if (!S.bindAct) return;
+    e.preventDefault(); e.stopPropagation();
+    if (/^(Shift|Control|Alt|Meta|OS)(Left|Right)?$/.test(e.code)) return; // wait for the real key
+    const act = S.bindAct; S.bindAct = null;
+    if (e.code === 'Escape') { prefKeyMsg(''); syncPrefsUi(); return; }
+    const r = setShortcut(act, e.code);
+    if (r.ok) { prefKeyMsg(SHORTCUT_ACTIONS[act].label + ': ' + shortcutHint() + scLabel(e.code)); syncPrefsUi(); }
+    else { prefKeyMsg(r.err, true); syncPrefsUi(); }
+  }, true);
+  dlg.addEventListener('close', () => { S.bindAct = null; });
+  $('btnPrefs').onclick = openPrefs;
+  $('bPrefs').onclick = () => { setMenu(false); openPrefs(); };
+})();
+
+/* ---------------- 1.6.0: cheat sheet ---------------- */
+function toggleHelp() {
+  const d = $('help'); if (!d) return;
+  if (d.open) { d.close(); return; }
+  const mod = shortcutHint(), body = $('helpBody');
+  const rows = Object.entries(SHORTCUT_ACTIONS).map(([act, a]) => `<kbd>${esc(mod + scLabel(prefs.keys[act]))}</kbd><span>${esc(a.label)}</span>`).join('') + `<kbd>${esc(mod)}/</kbd><span>This sheet (or ? before connecting)</span>`;
+  body.innerHTML = `<div class="help-keys">${rows}</div><ul>
+    <li>While connected, plain keys go to the phone (or to your key mapping). Site shortcuts always need ${esc(mod.replace(/\+$/, ''))}.</li>
+    <li>In Desktop mode and with Real keyboard &amp; mouse, shortcuts use Ctrl+Alt so Alt reaches the phone.</li>
+    <li>Esc leaves mouse look and fullscreen. Change keys in Settings → Shortcuts.</li>
+    <li>Screenshot saves the current frame as a PNG. Pop out keeps the stream in a small window.</li>
+  </ul>`;
+  d.showModal();
+}
+const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+$('btnHelp').onclick = toggleHelp;
+$('bHelp').onclick = () => { setMenu(false); toggleHelp(); };
+$('bSnap').onclick = () => screenshot();
+
+/* ---------------- 1.6.0: auto-connect ---------------- */
+function autoConnectLast() {
+  const list = store.get('devices', []) || [];
+  if (!list.length) return false;
+  const d = list.slice().sort((a, b) => (b.last || b.ts || 0) - (a.last || a.ts || 0))[0];
+  if (!d || (d.kind === 'lan' ? !d.host : !/^\d{6}$/.test(d.code || ''))) return false;
+  setTimeout(() => {
+    if (S.mode) return;
+    S.profile = d.profile || 'desktop'; $('profileSel').value = S.profile; if (d.orient) setOrient(d.orient, true);
+    toast('Connecting to ' + (d.name || 'your phone') + '…');
+    d.kind === 'lan' ? startLan(d.host, d.port, d.fp) : startRtc(d.code);
+  }, 400);
+  return true;
+}
+
+/* ---------------- 1.6.0: phone capabilities (accent, launcher, heat) ---------------- */
+S.heatModes = []; S.apps = null;
+function setQolCaps(caps, m) {
+  caps = caps || {};
+  S.phoneAccent = /^#[0-9a-f]{6}$/i.test(caps.accent || '') ? caps.accent : null;
+  S.appsCap = !!(caps.apps && caps.launch);
+  $('bApps').hidden = !S.appsCap; if (!S.appsCap) $('appsPanel').hidden = true;
+  const hc = caps.heat && typeof caps.heat === 'object' && !Array.isArray(caps.heat) ? caps.heat : null; // APK 1.7.0 §15.1 {modes, mode, steps}
+  const HEAT_LABELS = { cool: 'Cool', balanced: 'Balanced', perf: 'Performance' };
+  S.heatModes = (hc && Array.isArray(hc.modes) ? hc.modes : []).filter(x => typeof x === 'string' && x).map(id => ({ id, label: HEAT_LABELS[id] || id[0].toUpperCase() + id.slice(1) }));
+  renderHeat(hc && hc.mode != null ? String(hc.mode) : (S.phone && S.phone.heat && S.phone.heat.mode != null ? String(S.phone.heat.mode) : null));
+  S.profCap = !!caps.profiles; $('bProfiles').hidden = !S.profCap; if (!S.profCap) $('profPanel').hidden = true;
+  applyTheme(); if ($('prefs').open) syncPrefsUi();
+}
+function resetQolCaps() {
+  S.appsCap = false; S.apps = null; S.appsDone = false; S.phoneAccent = null; S.heatModes = []; S.fg = null; S.fgLabel = null; S.profCap = false; S.profs = null; restoreGameKeymap(true);
+  { const bp = $('bProfiles'); if (bp) bp.hidden = true; const pp = $('profPanel'); if (pp) pp.hidden = true; const r1 = $('oPowerRow'); if (r1) r1.hidden = true; const r2 = $('oHeatRow'); if (r2) r2.hidden = true; }
+  const b = $('bApps'); if (b) b.hidden = true; const ap = $('appsPanel'); if (ap) ap.hidden = true;
+  renderHeat(null); applyTheme();
+}
+/* Heat mode: shown only when the phone lists modes (hello.caps.heatModes); see PROTOCOL.md. */
+function renderHeat(cur) {
+  const row = $('bHeatRow'), sel = $('bHeat'); if (!row || !sel) return;
+  row.hidden = !S.heatModes.length; sel.innerHTML = '';
+  S.heatModes.forEach(h => { const o = document.createElement('option'); o.value = h.id; o.textContent = h.label; sel.appendChild(o); });
+  if (cur != null) syncHeatUi(cur);
+}
+function syncHeatUi(mode) { const sel = $('bHeat'); if (sel && [...sel.options].some(o => o.value === mode)) sel.value = mode; S.heatMode = mode; }
+function setHeat(mode) { if (!S.heatModes.some(h => h.id === mode)) return; S.heatMode = mode; sendInput({ t: 'heat', mode }); }
+function onHeatReply(m) {
+  if (m.event === 'step') { // §15.1 push on every step change
+    const st = +m.step || 0, from = +m.from || 0;
+    if (st > from) toast('Phone is warm: stream reduced (heat step ' + st + ')', 3500);
+    else if (st === 0 && from > 0) toast('Phone cooled down: full quality again', 3000);
+    S.phone.heat = Object.assign({}, S.phone.heat || {}, { step: st, eff: m.eff, reason: m.reason }); updatePowerHeat(S.phone); updateStatsBadge();
+    return;
+  }
+  if (m.ok === false) toast('Heat mode: ' + (m.err || 'not changed'), 3000);
+  if (m.mode != null) syncHeatUi(String(m.mode));
+}
+/* §15.1 stats.heat and §15.2 stats.power in the overlay (rows hidden when the phone does not send them) */
+function updatePowerHeat(m) {
+  const pw = m && m.power && typeof m.power === 'object' ? m.power : null, hz = m && m.heat && typeof m.heat === 'object' ? m.heat : null;
+  const pr = $('oPowerRow'), hr = $('oHeatRow');
+  if (pr && pw) {
+    pr.hidden = false;
+    $('oPower').textContent = [pw.plugged ? 'plugged in' : 'on battery', pw.charging ? 'charging' : '', pw.bypass && pw.bypass !== 'off' ? 'bypass ' + pw.bypass : '', Number.isFinite(+pw.currentMa) && pw.currentMa !== null ? Math.round(+pw.currentMa) + ' mA' : ''].filter(Boolean).join(' · ');
+  }
+  if (hr && hz) {
+    hr.hidden = false;
+    const eff = hz.eff && typeof hz.eff === 'object' ? hz.eff : null;
+    $('oHeatStep').textContent = (hz.mode ? String(hz.mode) + ' · ' : '') + 'step ' + (+hz.step || 0) + (hz.maxStep != null ? '/' + hz.maxStep : '') + (hz.stateName && hz.stateName !== 'none' ? ' · ' + hz.stateName : '') + (eff && +hz.step > 0 ? ' · ' + [eff.res ? eff.res + 'p' : '', eff.fps ? eff.fps + ' fps' : '', eff.kbps ? (eff.kbps / 1000).toFixed(1) + ' Mbps' : ''].filter(Boolean).join(' ') : '');
+  }
+}
+$('bHeat').onchange = () => setHeat($('bHeat').value);
+
+/* Game launcher (APK §11.1): only when hello.caps.apps && caps.launch. */
+function openApps(force) {
+  if (!S.appsCap) return;
+  const ap = $('appsPanel'); ap.hidden = false; setMenu(false);
+  if (force || !S.apps) { S.apps = []; S.appsDone = false; sendInput({ t: 'apps', icons: true }); }
+  renderApps();
+  setTimeout(() => { try { $('appsSearch').focus(); } catch {} }, 0);
+}
+function onAppsMsg(m) {
+  if (!S.apps) S.apps = [];
+  const seen = new Set(S.apps.map(a => a.pkg));
+  (Array.isArray(m.list) ? m.list : []).forEach(a => { if (a && a.pkg && !seen.has(a.pkg)) { seen.add(a.pkg); S.apps.push({ pkg: String(a.pkg), label: String(a.label || a.pkg), icon: typeof a.icon === 'string' ? a.icon : '', game: !!a.game }); } });
+  if (m.done !== false) S.appsDone = true;
+  if (!$('appsPanel').hidden) renderApps();
+}
+function renderApps() {
+  const g = $('appsGrid'); if (!g) return;
+  g.innerHTML = '';
+  const q = ($('appsSearch').value || '').trim().toLowerCase();
+  const list = (S.apps || []).filter(a => !q || a.label.toLowerCase().includes(q) || a.pkg.toLowerCase().includes(q));
+  if (!list.length) { const e = document.createElement('div'); e.className = 'apps-empty'; e.textContent = !S.apps || (!S.appsDone && !S.apps.length) ? 'Loading apps…' : (q ? 'No apps match "' + q + '"' : 'No apps reported by the phone'); g.appendChild(e); return; }
+  list.slice(0, 400).forEach(a => {
+    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'listitem'); b.title = a.label + (a.game ? ' (game)' : ''); b.dataset.pkg = a.pkg;
+    if (a.pkg === S.fg) b.classList.add('fg');
+    if (a.icon) { const i = document.createElement('img'); i.alt = ''; i.loading = 'lazy'; i.src = /^data:/.test(a.icon) ? a.icon : 'data:image/png;base64,' + a.icon; b.appendChild(i); }
+    else { const ph = document.createElement('i'); ph.className = 'ph'; ph.textContent = (a.label[0] || '?').toUpperCase(); b.appendChild(ph); }
+    const l = document.createElement('span'); l.textContent = a.label; b.appendChild(l);
+    b.onclick = () => launchApp(a);
+    g.appendChild(b);
+  });
+}
+function launchApp(a) { S.launching = a; sendInput({ t: 'launch', pkg: a.pkg }); toast('Opening ' + a.label + '…'); $('appsPanel').hidden = true; }
+function onLaunchReply(m) {
+  const a = (S.apps || []).find(x => x.pkg === m.pkg), name = (a && a.label) || m.pkg || 'app';
+  if (m.ok === false) toast('Could not open ' + name + (m.err ? ': ' + m.err : ''), 4000);
+  S.launching = null;
+}
+$('bApps').onclick = () => { const ap = $('appsPanel'); if (!ap.hidden) { ap.hidden = true; return; } openApps(false); };
+$('appsClose').onclick = () => { $('appsPanel').hidden = true; };
+$('appsReload').onclick = () => openApps(true);
+$('appsSearch').oninput = () => renderApps();
+$('appsSearch').onkeydown = e => { if (e.key === 'Escape') { $('appsPanel').hidden = true; } else if (e.key === 'Enter') { const f = $('appsGrid').querySelector('button'); if (f) f.click(); } };
+/* ---------------- 1.7.0 APK §15.5: manual quality sliders (Quality → Manual) ---------------- */
+const MQ_RES = [480, 720, 1080, 1440, 0];
+const manualQ = (() => {
+  const q = store.get('manualQ', {}) || {};
+  return { res: MQ_RES.includes(+q.res) ? +q.res : 1080, fps: clamp(Math.round((+q.fps || 60) / 15) * 15, 15, 120), mbps: clamp(Math.round(+q.mbps || 12), 1, 40) };
+})();
+function syncManualUi() {
+  const on = $('bQuality').value === 'manual', box = $('manualQ'); if (!box) return;
+  box.hidden = !on;
+  for (const id of ['bFps', 'bBitrate']) { const r = $(id) && $(id).closest('.mrow'); if (r) r.hidden = on; }
+  $('mqRes').value = String(MQ_RES.indexOf(manualQ.res)); $('mqFps').value = String(manualQ.fps); $('mqKbps').value = String(manualQ.mbps);
+  $('mqResV').textContent = manualQ.res ? manualQ.res + 'p' : 'Native'; $('mqFpsV').textContent = manualQ.fps + ' fps'; $('mqKbpsV').textContent = manualQ.mbps + ' Mbps';
+}
+(function initManualQ() {
+  const upd = () => {
+    manualQ.res = MQ_RES[clamp(+$('mqRes').value | 0, 0, MQ_RES.length - 1)]; manualQ.fps = +$('mqFps').value; manualQ.mbps = +$('mqKbps').value;
+    store.set('manualQ', manualQ); syncManualUi();
+    clearTimeout(S.mqT); S.mqT = setTimeout(sendQuality, 250);
+  };
+  ['mqRes', 'mqFps', 'mqKbps'].forEach(id => { const el = $(id); if (el) el.oninput = upd; });
+  syncManualUi();
+})();
+
+/* ---------------- 1.7.0 APK §15.3: per-game profiles (the phone is the only store) ---------------- */
+function profSend(o) { sendInput(Object.assign({ t: 'profiles' }, o)); }
+function openProfiles() {
+  if (!S.profCap) return;
+  $('profPanel').hidden = false; setMenu(false); S.profEdit = null; S.profDel = null;
+  if (!S.profs) S.profs = null;
+  profSend({ op: 'list' }); renderProfiles();
+}
+function onProfilesMsg(m) {
+  if (m.op === 'list') { S.profs = Array.isArray(m.items) ? m.items.filter(x => x && x.pkg) : []; if (m.fg !== undefined) S.profFg = m.fg; renderProfiles(); return; }
+  if (m.op === 'set' || m.op === 'save') {
+    if (m.ok === false) { toast('Profile not saved' + (m.err ? ': ' + m.err : ''), 4000); return; }
+    const lbl = (m.profile && m.profile.label) || m.pkg || 'this game';
+    toast('Saved profile for ' + lbl); S.profEdit = null; profSend({ op: 'list' }); return;
+  }
+  if (m.op === 'delete') { if (m.ok === false) toast('Profile not deleted' + (m.err ? ': ' + m.err : ''), 4000); profSend({ op: 'list' }); return; }
+  if (m.op === 'changed') { if (!$('profPanel').hidden) profSend({ op: 'list' }); else S.profs = null; return; }
+}
+const qSummary = q => !q ? 'site quality' : [q.res != null ? (+q.res ? q.res + 'p' : 'native') : '', q.fps ? q.fps + ' fps' : '', q.maxKbps ? (q.maxKbps / 1000).toFixed(0) + ' Mbps' : (q.bitrate ? (q.bitrate >= 100000 ? q.bitrate / 1e6 : q.bitrate / 1000).toFixed(0) + ' Mbps' : ''), q.mode === 'lowlat' ? 'low latency' : ''].filter(Boolean).join(' · ') || 'site quality';
+function renderProfiles() {
+  const box = $('profList'); if (!box) return;
+  const fg = S.profFg || S.fg; const fgLabel = S.fgLabel || fg;
+  $('profFg').textContent = fg ? 'In front: ' + fgLabel : '';
+  $('profSave').disabled = !fg;
+  box.innerHTML = '';
+  if (S.profs == null) { const e = document.createElement('div'); e.className = 'prof-empty'; e.textContent = 'Loading profiles…'; box.appendChild(e); return; }
+  if (!S.profs.length) { const e = document.createElement('div'); e.className = 'prof-empty'; e.textContent = 'No game profiles yet. Open a game on the phone and press "Save current game".'; box.appendChild(e); return; }
+  S.profs.forEach(it => {
+    const row = document.createElement('div'); row.className = 'prof-item' + (it.pkg === fg ? ' fg' : ''); row.dataset.pkg = it.pkg;
+    const top = document.createElement('div'); top.className = 'prof-top';
+    const name = document.createElement('b'); name.textContent = it.label || it.pkg; name.title = it.pkg;
+    const auto = document.createElement('label'); const ac = document.createElement('input'); ac.type = 'checkbox'; ac.checked = it.auto !== false; ac.className = 'prof-auto';
+    ac.onchange = () => profSend({ op: 'set', pkg: it.pkg, profile: { auto: ac.checked } }); auto.append(ac, 'Auto');
+    const ed = document.createElement('button'); ed.type = 'button'; ed.className = 'prof-editbtn'; ed.textContent = S.profEdit === it.pkg ? 'Close' : 'Edit';
+    ed.onclick = () => { S.profEdit = S.profEdit === it.pkg ? null : it.pkg; S.profDel = null; renderProfiles(); };
+    const del = document.createElement('button'); del.type = 'button'; del.className = 'prof-del'; del.textContent = S.profDel === it.pkg ? 'Confirm delete' : 'Delete';
+    del.onclick = () => { if (S.profDel !== it.pkg) { S.profDel = it.pkg; renderProfiles(); return; } S.profDel = null; profSend({ op: 'delete', pkg: it.pkg }); };
+    top.append(name, auto, ed, del);
+    const sum = document.createElement('div'); sum.className = 'prof-sum';
+    sum.textContent = [qSummary(it.quality), it.heat ? 'heat ' + it.heat : '', it.perf ? 'perf' : '', it.hasKeymap ? 'key layout' : '', it.game ? 'game' : ''].filter(Boolean).join(' · ');
+    row.append(top, sum);
+    if (S.profEdit === it.pkg) row.appendChild(profEditor(it));
+    box.appendChild(row);
+  });
+}
+function profEditor(it) {
+  const q = it.quality || {}, f = document.createElement('div'); f.className = 'prof-edit';
+  const sel = (label, cls, opts, cur) => { const l = document.createElement('label'); const s = document.createElement('select'); s.className = cls; opts.forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; s.appendChild(o); }); if (cur != null && cur !== '' && !opts.some(o => o[0] === String(cur))) { const o = document.createElement('option'); o.value = String(cur); o.textContent = cls === 'pe-br' ? (+cur / 1000) + ' Mbps' : String(cur); s.appendChild(o); } /* keep a stored value the list does not offer (e.g. 8 Mbps) instead of dropping it on Save */ s.value = cur != null && [...s.options].some(o => o.value === String(cur)) ? String(cur) : ''; l.append(label + ' ', s); f.appendChild(l); return s; };
+  const kb = q.maxKbps || (q.bitrate ? (q.bitrate >= 100000 ? q.bitrate / 1000 : q.bitrate) : null);
+  const sRes = sel('Resolution', 'pe-res', [['', 'Site'], ['720', '720p'], ['1080', '1080p'], ['1440', '1440p'], ['0', 'Native']], q.res);
+  const sFps = sel('FPS', 'pe-fps', [['', 'Site'], ['30', '30'], ['60', '60'], ['90', '90'], ['120', '120']], q.fps);
+  const sBr = sel('Bitrate', 'pe-br', [['', 'Site'], ['5000', '5 Mbps'], ['10000', '10 Mbps'], ['15000', '15 Mbps'], ['20000', '20 Mbps'], ['30000', '30 Mbps'], ['40000', '40 Mbps']], kb ? Math.round(kb) : null);
+  const sHeat = S.heatModes.length ? sel('Heat', 'pe-heat', [['', 'Phone default']].concat(S.heatModes.map(h => [h.id, h.label])), it.heat) : null;
+  const km = document.createElement('label'); const kc = document.createElement('input'); kc.type = 'checkbox'; kc.className = 'pe-keymap'; km.append(kc, it.hasKeymap ? 'Replace key layout with the current one' : 'Save the current key layout'); f.appendChild(km);
+  let rmk = null; if (it.hasKeymap) { const l = document.createElement('label'); rmk = document.createElement('input'); rmk.type = 'checkbox'; rmk.className = 'pe-rmkeymap'; l.append(rmk, 'Remove key layout'); f.appendChild(l); }
+  const save = document.createElement('button'); save.type = 'button'; save.className = 'pe-save primary'; save.textContent = 'Save'; f.appendChild(save);
+  save.onclick = () => {
+    const nq = {};
+    for (const k of ['preset', 'mode', 'touchSmooth']) if (q[k] != null) nq[k] = q[k];
+    if (sRes.value !== '') nq.res = +sRes.value; if (sFps.value !== '') nq.fps = +sFps.value; if (sBr.value !== '') { nq.maxKbps = +sBr.value; nq.bitrate = +sBr.value; }
+    const prof = { label: it.label || it.pkg, quality: Object.keys(nq).length ? nq : null }; // null deletes the field (merge)
+    if (sHeat) prof.heat = sHeat.value || null;
+    if (kc.checked) { const body = JSON.parse(JSON.stringify(layout || { controls: [] })); if (JSON.stringify(body).length > 48000) { toast('This key layout is too large to store on the phone', 4000); return; } prof.keymap = body; }
+    else if (rmk && rmk.checked) prof.keymap = null;
+    profSend({ op: 'set', pkg: it.pkg, profile: prof });
+  };
+  return f;
+}
+/* Phone-applied profile: load its keymap into the key mapper; restore the previous layout when cleared. */
+function onProfileEvent(m) {
+  if (m.event === 'applied') {
+    const pf = m.profile || {}, label = m.label || pf.label || m.pkg || 'game';
+    if (pf.keymap && typeof pf.keymap === 'object') {
+      try {
+        const name = 'Game: ' + String(label).slice(0, 24);
+        if (!S.profMap) S.profPrevMap = maps.active;
+        else if (S.profMap !== name) delete maps.list[S.profMap];
+        maps.list[name] = sanitizeProfile(pf.keymap); S.profMap = name; useProfile(name);
+      } catch (e) { diag('profile', 'keymap rejected: ' + (e && e.message)); }
+    }
+    toast('Profile applied: ' + label + (Array.isArray(m.skipped) && m.skipped.includes('quality') ? ' (site quality kept)' : ''), 3000);
+    if (!$('profPanel').hidden) renderProfiles();
+  } else if (m.event === 'cleared') {
+    restoreGameKeymap(false);
+  }
+}
+function restoreGameKeymap(silent) {
+  if (!S.profMap) return;
+  const prev = S.profPrevMap && maps.list[S.profPrevMap] && S.profPrevMap !== S.profMap ? S.profPrevMap : (maps.list.Default ? 'Default' : Object.keys(maps.list).find(k => k !== S.profMap));
+  delete maps.list[S.profMap]; S.profMap = null; S.profPrevMap = null;
+  if (prev) useProfile(prev); else saveMaps();
+  if (!silent) toast('Game profile cleared: default layout restored', 2500);
+}
+$('bProfiles').onclick = openProfiles;
+$('profClose').onclick = () => { $('profPanel').hidden = true; };
+$('profSave').onclick = () => profSend(Object.assign({ op: 'save' }, (S.profFg || S.fg) ? { pkg: S.profFg || S.fg } : {}));
+applyTheme();
 initRelease(); showDesktopBtn(); showHidBtn(); syncFitUI(); refreshShortcutTitles(); refreshDesktopUi();
 function badge() { $('sigBadge').textContent = LOCAL_MODE ? 'Local mode: signaling via this phone, no internet needed' : settings.sig === 'own' ? 'Signaling: own server' : 'Signaling: public relay (ntfy)'; }
 badge(); drawQr(); renderDevices();
 // codecs info for debugging
-if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, nativeSize, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect, pictureRect, get layout() { return layout; }, maps, lookMove, releaseAll, setRootCaps, onPhoneMsg, hasRoot, rootSet, useProfile, PRESETS, sanitizeProfile, connType, Signal, LOCAL_MODE, iceServers, inSiteField, SITE_SHORTCUTS, isSiteShortcut, shortcutMod, shortcutHint, setDesktopCaps, toggleDesktop, requestDesktop, ptrs, touch, pidOf, setMenu, showBar, hideBar, ackedSend, ackDone, diag, DIAG, onDrop, resumeSession, qualityMessage, rankCodecs, preferCodecs, hwDecodable, probeWeakDecode, phoneLat, diagReport, flushAll, kickFlush, requestHid, applyHid, toggleHid, setHidCaps, onInputReply, applyLatency, sendQuality, flushPtrs, queueMouse, pcMode, checkStale, setBadge, updateStatsBadge, updateTouchChip, resetTouch, onScreenStick, floatJoyMove, lookEnd, sendInput, applyAudio, setAudio,  applyDesktop, onDisplayReply, FORCE_DESKTOP, mouseMsg, flushMouse, desktopSize, targetDesktopSize, maybeResendDesktop, effectiveFit, setFit, deskScale, setDeskScale, applyQualityReply, applyAppliedQuality, stageSize, joyRadii, joyTick, pollPad, deadStick, padToTouchOn };
+if (/[?&]debug\b/.test(location.search)) window.__rp = { S, caps, settings, startLoops, nativeSize, visToPhone, phoneToVis, applyRotation, cycleRot, applyPhoneSize, setBlackout, toggleBlackout, setOrient, effectiveRot, baseOrientRot, togglePip, norm, contentRect, pictureRect, get layout() { return layout; }, maps, lookMove, releaseAll, setRootCaps, onPhoneMsg, hasRoot, rootSet, useProfile, PRESETS, sanitizeProfile, connType, Signal, LOCAL_MODE, iceServers, inSiteField, SITE_SHORTCUTS, isSiteShortcut, shortcutMod, shortcutHint, setDesktopCaps, toggleDesktop, requestDesktop, ptrs, touch, pidOf, setMenu, showBar, hideBar, ackedSend, ackDone, diag, DIAG, onDrop, resumeSession, qualityMessage, rankCodecs, preferCodecs, hwDecodable, probeWeakDecode, phoneLat, diagReport, flushAll, kickFlush, requestHid, applyHid, toggleHid, setHidCaps, onInputReply, applyLatency, sendQuality, flushPtrs, queueMouse, pcMode, checkStale, setBadge, updateStatsBadge, updateTouchChip, resetTouch, onScreenStick, floatJoyMove, lookEnd, sendInput, applyAudio, setAudio,  applyDesktop, onDisplayReply, FORCE_DESKTOP, mouseMsg, flushMouse, desktopSize, targetDesktopSize, maybeResendDesktop, effectiveFit, setFit, deskScale, setDeskScale, applyQualityReply, applyAppliedQuality, prefs, loadPrefs, savePrefs, setPref, setShortcut, resetShortcuts, applyTheme, openPrefs, toggleHelp, viewerSize, screenshot, openApps, renderApps, setQolCaps, autoConnectLast, scLabel, joyVec, setHeat, openProfiles, onProfilesMsg, onProfileEvent, manualQ, syncManualUi, updatePowerHeat, stageSize, joyRadii, joyTick, pollPad, deadStick, padToTouchOn };
 const pc = params.get('code');
 if (/^\d{6}$/.test(pc || '')) { boxes.forEach((b, i) => b.value = pc[i]); setTimeout(() => go(pc), 300); try { history.replaceState(null, '', location.pathname); } catch {} }
+else if (prefs.autoConnect && params.get('auto') !== '0') autoConnectLast();
 </script>
 </body></html>
